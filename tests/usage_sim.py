@@ -16,15 +16,21 @@ READS = {"get_task", "get_comments", "list_tasks"}
 
 
 class DailyLimit(Exception):
-    def __init__(self, retry_after):
+    def __init__(self, retry_after, *, rejected_before_execution=False):
         super().__init__("RATE_LIMIT_EXCEEDED: daily MCP limit reached")
         self.retry_after = retry_after
+        self.rejected_before_execution = rejected_before_execution
+
+
+class UnknownLimit(Exception):
+    """No reason or usable wait duration."""
 
 
 class Throttled(Exception):
-    def __init__(self, retry_after):
+    def __init__(self, retry_after, *, rejected_before_execution=False):
         super().__init__("RATE_LIMIT_EXCEEDED")
         self.retry_after = retry_after
+        self.rejected_before_execution = rejected_before_execution
 
 
 class LostResponse(Exception):
@@ -49,11 +55,11 @@ class FakeClickUp:
     """One person's ClickUp as seen by the MCP: paginated reads, limits and failures."""
 
     def __init__(self, tasks, page_size=25, comment_page=10, daily_limit=None, throttle=(),
-                 lose=(), refusal_applies=False):
+                 lose=(), daily_wait=20 * 3600):
         self.tasks = {t["id"]: t for t in tasks}
         self.page_size, self.comment_page = page_size, comment_page
         self.daily_limit, self.throttle, self.lose = daily_limit, set(throttle), set(lose)
-        self.refusal_applies = refusal_applies
+        self.daily_wait = daily_wait
         self.clock, self.used, self.calls, self.on_pause = 0, 0, [], {}
 
     # -- service side -------------------------------------------------------
@@ -62,11 +68,11 @@ class FakeClickUp:
         self.clock += 1
         if self.daily_limit is not None and self.used >= self.daily_limit:
             self.calls.append((agent, op, target, "refused"))
-            raise DailyLimit(retry_after=20 * 3600)
+            raise DailyLimit(retry_after=self.daily_wait, rejected_before_execution=True)
         if (op, target) in self.throttle:
             self.throttle.discard((op, target))
             self.calls.append((agent, op, target, "throttled"))
-            raise Throttled(retry_after=30)
+            raise Throttled(retry_after=30, rejected_before_execution=True)
         self.used += 1
         self.calls.append((agent, op, target, "ok"))
         return number
@@ -134,8 +140,24 @@ class Item:
         self.task_id, self.fields, self.notes = task_id, dict(fields or {}), list(notes)
         self.expect = dict(expect or {})  # field values the plan was based on
         self.pause = pause
+        self.parent = None
+        self.awaiting_evidence = None
+        self.rejected_before_execution = False
+        self.comment_id = None
+        self.acknowledged_fields = {}
         # Reconstruct the same ID on retry. Separate milestones can share wording.
         self.progress_id = progress_id or hashlib.sha256("\n".join(self.notes).encode()).hexdigest()
+
+    def has_send_record(self):
+        """An uncertain entry must identify the send, even after explicit rejection."""
+        op = getattr(self, "awaiting_evidence", None)
+        if not self.task_id or not self.parent or not self.progress_id or not self.fields.keys() <= self.expect.keys():
+            return False
+        if op == "update_task":
+            return bool(self.fields)
+        if op == "create_comment":
+            return bool(self.notes)
+        return False
 
     def markers(self, policy):
         if policy == "after":
@@ -153,9 +175,10 @@ class Item:
             matches = [n for n in comments if marker in n["text"]]
             if not matches:
                 state = "missing"
-            elif len(matches) != 1 or matches[0]["text"] != body:
+            elif (len(matches) != 1 or matches[0]["text"] != body
+                  or (self.comment_id and matches[0]["id"] != self.comment_id)):
                 return "conflict"
-        return state
+        return "conflict" if self.comment_id and state == "missing" else state
 
 
 class Agent:
@@ -165,7 +188,9 @@ class Agent:
         self.s, self.policy, self.name = server, policy, name or policy
         self.window, self.read_retries, self.batch_size = window, read_retries, batch_size
         self.cache, self.epoch, self.tally = {}, 0, Counter()
-        self.ledger = {"verified": [], "pending": [], "uncertain": [], "conflicts": [], "noticed": []}
+        self.context = ("account", "workspace", "root", "permissions")
+        self.ledger = {"verified": [], "pending": [], "uncertain": [], "conflicts": [], "noticed": [],
+                       "context": self.context, "resume_at": 0}
         self.retry_after = None
         self.stopped = self.unconfirmed = False
 
@@ -181,15 +206,28 @@ class Agent:
             except DailyLimit as error:
                 if self.policy == "after":
                     self.stopped, self.retry_after = True, error.retry_after
+                    self.ledger["resume_at"] = (None if error.retry_after is None
+                                                else self.s.clock + error.retry_after)
                     raise Stop() from error
                 raise  # before: the item fails and the batch moves on
+            except UnknownLimit as error:
+                self.stopped = True
+                self.ledger["resume_at"] = None
+                raise Stop() from error
             except Throttled as error:
+                self.epoch += 1
+                if error.retry_after is None:
+                    self.stopped = True
+                    self.ledger["resume_at"] = None
+                    raise Stop() from error
                 if op not in READS:
+                    self.s.clock += error.retry_after
                     raise Uncertain() from error
                 attempts += 1
                 limit = self.read_retries if self.policy == "after" else 20  # before: no stated bound
                 if attempts > limit:
                     self.stopped = self.policy == "after"
+                    self.ledger["resume_at"] = self.s.clock + error.retry_after
                     raise Stop() from error
                 self.s.clock += error.retry_after
             except LostResponse as error:
@@ -201,16 +239,31 @@ class Agent:
         return (self.policy == "after" and hit is not None and hit["epoch"] == self.epoch
                 and self.s.clock - hit["at"] <= self.window)
 
+    def plan_list(self, list_id, since=None):
+        """Only publish a complete set of pages, scoped to one planning request."""
+        key = ("list", self.context, list_id, since)
+        if self.fresh(key):
+            return self.cache[key]["data"]
+        rows, page = [], 0
+        while True:
+            batch = self.call("list_tasks", list_id, page=page, updated_since=since)
+            rows += batch
+            if len(batch) < self.s.page_size:
+                break
+            page += 1
+        self.cache[key] = {"data": rows, "at": self.s.clock, "epoch": self.epoch}
+        return rows
+
     def read_task(self, task_id, reuse=True):
-        if reuse and self.fresh(("task", task_id)):
-            return self.cache[("task", task_id)]["data"]
+        if reuse and self.fresh(("task", self.context, task_id)):
+            return self.cache[("task", self.context, task_id)]["data"]
         data = self.call("get_task", task_id)
-        self.cache[("task", task_id)] = {"data": data, "at": self.s.clock, "epoch": self.epoch}
+        self.cache[("task", self.context, task_id)] = {"data": data, "at": self.s.clock, "epoch": self.epoch}
         return data
 
     def read_comments(self, task_id, reuse=True):
-        if reuse and self.fresh(("comments", task_id)):
-            return self.cache[("comments", task_id)]["data"]
+        if reuse and self.fresh(("comments", self.context, task_id)):
+            return self.cache[("comments", self.context, task_id)]["data"]
         notes, page = [], 0
         while True:  # every page: a partial history is not proof of absence
             batch = self.call("get_comments", task_id, page=page)
@@ -221,41 +274,66 @@ class Agent:
             if len(batch) < self.s.comment_page:
                 break
             page += 1
-        self.cache[("comments", task_id)] = {"data": notes, "at": self.s.clock, "epoch": self.epoch}
+        self.cache[("comments", self.context, task_id)] = {"data": notes, "at": self.s.clock, "epoch": self.epoch}
         return notes
 
-    def forget(self, task_id):
-        self.cache.pop(("task", task_id), None)
-        self.cache.pop(("comments", task_id), None)
+    def ancestry(self, task, checked):
+        seen = set()
+        while True:
+            if task["list"] != "L1" or task["id"] in seen:
+                raise Stop()
+            seen.add(task["id"])
+            if task["id"] == "root":
+                return
+            parent = task["parent"]
+            if not parent:
+                raise Stop()
+            if checked.get(parent) == self.epoch:
+                return
+            task = self.read_task(parent, reuse=False)
+            if self.policy == "after":
+                checked[parent] = self.epoch
 
-    def ancestry(self, task_id, checked):
-        parent = self.s.tasks[task_id]["parent"]
-        while parent is not None:
-            if parent not in checked:
-                self.read_task(parent, reuse=False)
-                if self.policy == "after":
-                    checked.add(parent)  # once per batch
-            parent = self.s.tasks[parent]["parent"]
+    def preflight(self, item, checked, current_notes=None, restart=True):
+        """One uninterrupted check. A pause invalidates even recent planning reads."""
+        start = self.epoch
+        task = self.read_task(item.task_id, reuse=False)
+        if task["id"] != item.task_id or (item.parent and task["parent"] != item.parent):
+            raise Stop()
+        item.parent = task["parent"]
+        for field in item.fields:
+            item.expect.setdefault(field, task["fields"].get(field))
+        notes = self.read_comments(item.task_id, reuse=False) if current_notes is None else current_notes
+        if self.epoch == start:
+            self.ancestry(task, checked)
+        if self.epoch != start:
+            if restart:
+                return self.preflight(item, checked, restart=False)
+            raise Stop()
+        return task, notes
 
     # -- one item -----------------------------------------------------------
-    def process(self, item, checked):
+    def process(self, item, checked, current_notes=None):
         x = item.task_id
         self.unconfirmed = False
         try:
-            self.read_task(x, reuse=self.policy == "after")
-            self.read_comments(x, reuse=self.policy == "after")
-            self.ancestry(x, checked)
+            task, notes = self.preflight(item, checked, current_notes)
             if item.pause:
                 self.s.pause(x)
-                self.epoch += 1  # anything read before the wait is stale
-            write = self.after_writes if self.policy == "after" else self.before_writes
+                self.epoch += 1
+                if self.policy == "after":
+                    task, notes = self.preflight(item, checked)
             try:
-                stage = write(item)
+                stage = self.after_writes(item, task, notes) if self.policy == "after" else self.before_writes(item)
             except Uncertain:
-                stage = self.inspect(item)
+                task, notes = self.preflight(item, {})
+                stage = self.inspect(item, task, notes)
                 if stage == "missing":
                     self.unconfirmed = False
-                    stage = write(item)
+                    if self.policy == "after":
+                        stage = self.after_writes(item, task, notes)
+                    else:
+                        stage = self.before_writes(item)
             if self.policy == "before":
                 self.read_task(x, reuse=False)  # report read
         except Uncertain:
@@ -273,24 +351,48 @@ class Agent:
             self.ledger["conflicts"].append(item)
 
     def conflicts(self, item, task):
-        return [f for f in item.fields if f in item.expect and task["fields"].get(f) != item.expect[f]
-                and task["fields"].get(f) != item.fields[f]]
+        for field, desired in item.fields.items():
+            actual = task["fields"].get(field)
+            if field in item.acknowledged_fields and actual != item.acknowledged_fields[field]:
+                return True
+            if actual not in (item.expect[field], desired):
+                return True
+        return False
 
-    def write_fields(self, task_id, fields):
+    def send(self, item, op, **args):
         self.unconfirmed = True
-        self.call("update_task", task_id, fields=fields)
-        self.forget(task_id)
-        actual = self.read_task(task_id, reuse=False)["fields"]
-        if any(actual.get(k) != v for k, v in fields.items()):
+        item.awaiting_evidence = op
+        item.rejected_before_execution = False
+        self.cache.clear()
+        try:
+            return self.call(op, item.task_id, **args)
+        except (Uncertain, Stop) as error:
+            # Only the invented server's explicit rejection proves non-execution.
+            item.rejected_before_execution = getattr(error.__cause__, "rejected_before_execution", False) is True
+            raise
+
+    def write_fields(self, item, fields):
+        task_id = item.task_id
+        self.send(item, "update_task", fields=fields)
+        item.acknowledged_fields.update(fields)
+        actual = self.read_task(task_id, reuse=False)
+        if (actual["id"] != task_id or actual["list"] != "L1" or actual["parent"] != item.parent
+                or any(actual["fields"].get(k) != v for k, v in fields.items())):
             raise Stop()
+        item.awaiting_evidence = None
         self.unconfirmed = False
 
-    def write_comment(self, task_id, body):
-        self.unconfirmed = True
-        sent = self.call("create_comment", task_id, text=body)
+    def write_comment(self, item, body):
+        task_id = item.task_id
+        sent = self.send(item, "create_comment", text=body)
+        if self.policy == "after":
+            item.comment_id = sent["id"]
         notes = self.read_comments(task_id, reuse=False)
+        if self.policy == "after" and item.progress_state("after", notes) != "done":
+            raise Stop()
         if not any(n["id"] == sent["id"] and n["text"] == body for n in notes):
             raise Stop()
+        item.awaiting_evidence = None
         self.unconfirmed = False
 
     def before_writes(self, item):
@@ -301,40 +403,50 @@ class Agent:
                 self.read_comments(x, reuse=False)  # look for the person's reason
                 return "conflict"  # a person changed what we planned to change
             if task["fields"].get(field) != value:
-                self.write_fields(x, {field: value})
+                self.write_fields(item, {field: value})
         for body, marker in zip(item.bodies("before"), item.markers("before")):
             if any(marker in n["text"] for n in self.read_comments(x, reuse=False)):
                 continue
-            self.write_comment(x, body)
+            self.write_comment(item, body)
         return "done"
 
-    def after_writes(self, item):
-        x = item.task_id
-        if item.fields:
-            task = self.read_task(x)  # the planning read counts if still fresh
-            if self.conflicts(item, task):
-                self.read_comments(x)  # look for the person's reason
-                return "conflict"  # a person changed what we planned to change
-            change = {f: v for f, v in item.fields.items() if task["fields"].get(f) != v}
-            if change:
-                self.write_fields(x, change)
+    def after_writes(self, item, task, notes):
+        if self.conflicts(item, task):
+            return "conflict"
+        change = {f: v for f, v in item.fields.items() if task["fields"].get(f) != v}
+        if change:
+            start = self.epoch
+            self.write_fields(item, change)
+            if item.notes:
+                notes = self.read_comments(item.task_id, reuse=False)
+                if self.epoch != start:
+                    raise Stop()  # refresh scope and discussion before any follow-up write
         if item.notes:
-            state = item.progress_state("after", self.read_comments(x))
+            state = item.progress_state("after", notes)
             if state != "missing":
                 return state
-            self.write_comment(x, item.bodies("after")[0])
+            self.write_comment(item, item.bodies("after")[0])
         return "done"
 
-    def inspect(self, item):
-        """Check an uncertain outcome without writing or changing the handoff."""
-        x = item.task_id
-        self.forget(x)
-        task = self.read_task(x)
-        notes = self.read_comments(x)
+    def inspect(self, item, task, notes):
+        """Check the particular send before considering any unsent follow-up."""
         if self.conflicts(item, task):
             return "conflict"
         fields_ok = all(task["fields"].get(f) == v for f, v in item.fields.items())
         state = item.progress_state(self.policy, notes)
+        if self.policy == "after":
+            if not item.has_send_record():
+                return "conflict"
+            rejected = getattr(item, "rejected_before_execution", False) is True
+            if item.awaiting_evidence == "update_task":
+                if fields_ok:
+                    item.acknowledged_fields.update(item.fields)
+                elif not rejected:
+                    return "conflict"
+            elif not fields_ok or (state != "done" and not rejected):
+                return "conflict"
+            item.awaiting_evidence = None
+            item.rejected_before_execution = False
         if state != "done":
             return state
         return "done" if fields_ok else "missing"
@@ -345,15 +457,17 @@ class Agent:
         batches = -(-len(items) // self.batch_size)
         low = high = ancestry * batches
         for item in items:
-            base = 2 + (2 if item.fields else 0) + (2 if item.notes else 0)
-            low += base + extra_comment_pages[0] * (1 + bool(item.notes))
-            high += base + extra_comment_pages[1] * (1 + bool(item.notes))
+            # A field update invalidates the discussion check before a subsequent post.
+            histories = 1 + bool(item.notes) + bool(item.fields and item.notes)
+            base = 1 + 2 * bool(item.fields) + bool(item.notes) + histories
+            low += base + extra_comment_pages[0] * histories
+            high += base + extra_comment_pages[1] * histories
         return {"low": low, "high": high, "label": "estimate", "balance": "unknown", "batches": batches}
 
     def run(self, items):
         size = self.batch_size if self.policy == "after" else len(items) or 1
         for start in range(0, len(items), size):
-            checked = set()
+            checked = {}
             for index, item in enumerate(items[start:start + size]):
                 try:
                     self.process(item, checked)
@@ -363,12 +477,23 @@ class Agent:
                     return self.ledger
         return self.ledger
 
-    def resume(self, ledger):
-        """after: settle uncertain writes first, then send only what is pending."""
-        self.stopped, self.epoch, self.ledger = False, self.epoch + 1, ledger
+    def resume(self, ledger, access_confirmed=False):
+        """An interrupted job needs its handoff, even if a new session has no history."""
+        if (not ledger or not self.ledger.keys() <= ledger.keys() or ledger["context"] != self.context
+                or not isinstance(ledger["uncertain"], list)
+                or any(not isinstance(item, Item) or not item.has_send_record() for item in ledger["uncertain"])):
+            self.stopped = True
+            raise Stop("Request the missing or matching handoff before any call.")
+        self.ledger = ledger
+        when = ledger["resume_at"]
+        if (when is None and not access_confirmed) or (when is not None and self.s.clock < when):
+            self.stopped = True
+            return ledger
+        ledger["resume_at"] = 0
+        self.stopped, self.epoch = False, self.epoch + 1
         for index, item in enumerate(ledger["uncertain"]):
             try:
-                result = self.inspect(item)
+                result = self.inspect(item, *self.preflight(item, {}))
             except Stop:
                 ledger["uncertain"] = ledger["uncertain"][index:]
                 return ledger
@@ -413,14 +538,22 @@ def multipage(policy, comments_matter=False):
     a = Agent(s, policy)
     last_sync, margin = 1000, 60
     since = None if (policy == "before" or comments_matter) else last_sync - margin
-    rows, page = [], 0
-    while True:
-        batch = a.call("list_tasks", "L1", page=page, updated_since=since)
-        rows += batch
-        if len(batch) < s.page_size:
-            break
-        page += 1
+    rows = a.plan_list("L1", since)
     wanted = [r["id"] for r in rows if r["updated"] > last_sync - margin]
+    if comments_matter and policy == "after":
+        # Check each discussion immediately before acting on it, after listing all pages.
+        items, checked = [], {}
+        for row in rows:
+            task_id = row["id"]
+            notes = a.read_comments(task_id, reuse=False)
+            if task_id not in wanted and task_id not in a.ledger["noticed"]:
+                continue
+            if len(items) % a.batch_size == 0:
+                checked = {}
+            item = Item(task_id, notes=["Weekly sync"])
+            items.append(item)
+            a.process(item, checked, current_notes=notes)
+        return s, a, items
     if comments_matter:  # a task's update time does not show new comments
         for r in rows:
             if any(n["author"] == "person" and "Changed" in n["text"] for n in a.read_comments(r["id"])):
@@ -428,6 +561,13 @@ def multipage(policy, comments_matter=False):
     items = [Item(x, notes=["Weekly sync"]) for x in dict.fromkeys(wanted)]
     a.run(items)
     return s, a, items
+
+
+def repeated_planning(policy):
+    s = FakeClickUp(tree(60), page_size=25)
+    lead = Agent(s, policy)
+    plans = [lead.plan_list("L1") for _ in range(3)]
+    return s, lead, plans
 
 
 def overlapping(policy):
@@ -475,13 +615,13 @@ def daily_refusal(policy, limit=40):
     items = [Item(f"t{i}", notes=["Synced"]) for i in range(12)]
     ledger = a.run(items)
     refused_before_resume = s.by_op(a.name, "refused")
-    a.at_stop = {k: [i.task_id for i in v] for k, v in ledger.items()}
+    a.at_stop = {k: [i.task_id for i in v] for k, v in ledger.items() if isinstance(v, list)}
     a.calls_before_resume = list(s.calls)
     s.new_day()
     if policy == "after":
         a.resume(ledger)
     else:  # no ledger: run the whole batch again, relying on duplicate checks
-        a.ledger = {k: [] for k in a.ledger}
+        a.ledger = Agent(s, policy).ledger
         a.run(items)
     return s, a, refused_before_resume
 
@@ -496,7 +636,7 @@ def temporary_limit(policy, persistent=False):
         def always(op, target, agent):
             if op == "get_task" and target == "t0":
                 s.calls.append((agent, op, target, "throttled"))
-                raise Throttled(retry_after=30)
+                raise Throttled(retry_after=30, rejected_before_execution=True)
             return original(op, target, agent)
         s._enter = always
     a = Agent(s, policy)
@@ -519,7 +659,7 @@ def handoff(policy):
     s.new_day()
     second = Agent(s, policy, name=policy + "-2")  # a new session: no cache
     if policy == "after":
-        second.resume({k: list(v) for k, v in ledger.items()})
+        second.resume(copy.deepcopy(ledger))
     else:
         for item in items:  # resume reads the actual tasks, then redoes the batch
             second.read_task(item.task_id, reuse=False)
@@ -545,6 +685,7 @@ def table():
         "repeat-heavy batch (10 tasks)": lambda p: repeat_heavy(p)[0],
         "multi-page list, fields changed": lambda p: multipage(p)[0],
         "multi-page list, comments matter": lambda p: multipage(p, comments_matter=True)[0],
+        "three identical list plans": lambda p: repeated_planning(p)[0],
         "overlapping agents": lambda p: overlapping(p)[0],
         "human edit between reads": lambda p: human_edit(p)[0],
         "daily refusal mid-batch": lambda p: daily_refusal(p)[0],
@@ -562,6 +703,7 @@ def table():
 
 if __name__ == "__main__":
     ops = ["list_tasks", "get_task", "get_comments", "update_task", "create_comment"]
+    print("Simulated attempts, pre-guide model → revised guide. Read-backs and retries included.\n")
     print("| Case | " + " | ".join(ops) + " | Total | Refused |")
     print("|---" * (len(ops) + 3) + "|")
     for name, before, after, rb, ra in table():

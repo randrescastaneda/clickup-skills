@@ -1,5 +1,13 @@
 # Validation and rollout
 
+## Shared usage and recovery checks in v0.3.1
+
+Run `python3 scripts/check.py` for the offline suite. The usage tests use invented replies. They cover shared planning, multiple pages, human edits, daily and temporary limits, lost replies and a fresh session rebuilding a handoff. An incomplete record blocks calls. A missing change after a lost reply requires review unless a fresh check and explicit evidence establish that it never took effect.
+
+In the planning example, three independent scans of a three-page list used nine calls. Grouping the requests used three. A single comment still took six calls in the same setup as v0.3.0. Some interrupted updates needed extra reads to recheck the task and its parents. These examples cannot predict a user's remaining allowance or savings.
+
+Run `python3 tests/usage_sim.py` to see calls by operation. Its comparison starts before the shared guide existed. For a comparison with v0.3.0, compare the right-hand counts from each version for the same cases.
+
 ## Shared personal skills on macOS — 19 December 2026
 
 Codex CLI 0.177.4 and Claude Code 2.1.347 each listed six personal skills before the update. Their files matched v0.2.0. Claude Code held the copies and Codex used individual folder links. After the update from the working folder, fresh instances of both programs listed the same seven skills exactly once, including `clickup-usage`. The names and descriptions matched the source. Both paths passed file, license and relative link checks.

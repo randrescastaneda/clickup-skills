@@ -4,6 +4,7 @@ They compare the workflow before the guide with the workflow it describes, on
 identical invented data. No ClickUp or GitHub request is made.
 """
 
+import json
 import unittest
 
 import usage_sim as sim
@@ -279,6 +280,269 @@ class UnknownUsageNoHelper(unittest.TestCase):
         self.assertEqual(sum(agent.tally.values()), total(server, "after"), "each call counted once")
         before, _, _, _ = sim.unknown_usage("before")
         self.assertLessEqual(total(server), total(before))
+
+
+class PlanningReads(unittest.TestCase):
+    def test_three_identical_requests_share_only_a_complete_list(self):
+        before, _, old_plans = sim.repeated_planning("before")
+        after, lead, plans = sim.repeated_planning("after")
+        self.assertEqual(old_plans, plans)
+        self.assertTrue(all(len(rows) == 61 for rows in plans))  # parent and 60 children
+        self.assertEqual(before.by_op(), {"list_tasks": 9})
+        self.assertEqual(after.by_op(), {"list_tasks": 3})
+        self.assertEqual(lead.tally, after.by_op())
+
+    def test_no_reuse_across_identity_scope_permissions_filter_or_window(self):
+        server = sim.FakeClickUp(sim.tree(2))
+        lead = sim.Agent(server, "after", window=2)
+        lead.plan_list("L1")
+        lead.plan_list("L1")
+        self.assertEqual(total(server), 1)
+        for index in range(len(lead.context)):
+            context = list(lead.context)
+            context[index] = "changed"
+            lead.context = tuple(context)
+            lead.plan_list("L1")
+            self.assertEqual(total(server), index + 2)
+        self.assertEqual(lead.plan_list("L1", since=1), [])
+        self.assertEqual(lead.plan_list("L2"), [])
+        server.clock += 3
+        lead.plan_list("L1")
+        self.assertEqual(total(server), 8)
+        lead.run([sim.Item("t0", fields={"status": "review"})])
+        self.assertEqual([r["id"] for r in lead.plan_list("L1", since=1)], ["t0"])
+
+    def test_partial_list_never_becomes_a_plan(self):
+        server = sim.FakeClickUp(sim.tree(30), daily_limit=1)
+        agent = sim.Agent(server, "after")
+        with self.assertRaises(sim.Stop):
+            agent.plan_list("L1")
+        self.assertFalse(agent.cache)
+        self.assertEqual(agent.tally, {"list_tasks": 2})
+
+    def test_even_recent_planning_reads_cannot_hide_human_edits(self):
+        server = sim.FakeClickUp(sim.tree(1))
+        agent = sim.Agent(server, "after", window=3600)
+        plan = agent.read_task("t0")
+        agent.read_comments("t0")
+        server.tasks["t0"]["fields"]["status"] = "closed"
+        item = sim.Item("t0", fields={"status": "review"}, expect=plan["fields"])
+        state = agent.run([item])
+        self.assertEqual(state["conflicts"], [item])
+        self.assertEqual(server.tasks["t0"]["fields"]["status"], "closed")
+        self.assertEqual(server.by_op()["update_task"], 0)
+
+    def test_ancestor_moved_while_waiting(self):
+        server = sim.FakeClickUp(sim.tree(1))
+        server.on_pause["t0"] = lambda s: s.tasks["epic"].update(parent=None)
+        item = sim.Item("t0", notes=["Ready"], pause=True)
+        state = sim.Agent(server, "after").run([item])
+        self.assertEqual(state["pending"], [item])
+        self.assertEqual(server.by_op()["create_comment"], 0)
+
+    def test_batch_size_and_mixed_change_estimate(self):
+        server = sim.FakeClickUp(sim.tree(3))
+        agent = sim.Agent(server, "after", batch_size=2)
+        items = [sim.Item(f"t{i}", fields={"status": "review"}, notes=["Ready"]) for i in range(3)]
+        cost = agent.estimate(items, extra_comment_pages=(0, 0))
+        self.assertEqual(total(server), 0)
+        self.assertEqual(cost["batches"], 2)
+        agent.run(items)
+        self.assertEqual(cost["low"], total(server))
+        self.assertEqual(cost["high"], total(server))
+        check_verification(self, server, "after")
+
+
+class RecoveryBoundaries(unittest.TestCase):
+    def test_missing_incomplete_or_mismatched_handoff_cannot_start_remote_work(self):
+        server = sim.FakeClickUp(sim.tree(1), daily_limit=5)
+        item = sim.Item("t0", fields={"status": "review"})
+        state = sim.Agent(server, "after").run([item])
+        server.tasks["t0"]["fields"]["status"] = "open"
+        server.new_day()
+        next_agent = sim.Agent(server, "after", name="next")
+        for record in (None, {k: v for k, v in state.items() if k != "uncertain"},
+                       {**state, "context": ("different",)}):
+            with self.assertRaises(sim.Stop):
+                next_agent.resume(record)
+            self.assertEqual(total(server, "next"), 0)
+        next_agent.resume(state)
+        self.assertEqual(state["conflicts"], [item])
+        self.assertEqual(server.tasks["t0"]["fields"]["status"], "open")
+        self.assertEqual(server.by_op()["update_task"], 1)
+
+    def test_rebuilt_uncertain_entry_needs_evidence_for_each_change(self):
+        for op in WRITES:
+            with self.subTest(op=op):
+                server = sim.FakeClickUp(sim.tree(1), daily_limit=5, lose={(op, "t0")})
+                intent = ({"fields": {"status": "review"}, "expect": {"status": "open"}}
+                          if op == "update_task" else {"notes": ["Ready"]})
+                sent = sim.Item("t0", progress_id="draft", **intent)
+                state = sim.Agent(server, "after").run([sent])
+                self.assertEqual(state["uncertain"], [sent])
+                if op == "create_comment":
+                    server.tasks["t0"]["comments"].pop()
+                else:
+                    server.tasks["t0"]["fields"]["status"] = "open"
+                server.new_day()
+
+                # Only the note and approved intent reach the new session.
+                note = json.loads(json.dumps({"task_id": "t0", "progress_id": "draft",
+                                              "parent": "epic", "resume_at": state["resume_at"]}))
+                rebuilt = sim.Item(note["task_id"], progress_id=note["progress_id"], **intent)
+                rebuilt.parent = note["parent"]
+                second = sim.Agent(server, "after", name="next")
+                record = {**second.ledger, "resume_at": note["resume_at"], "uncertain": [rebuilt]}
+                for incomplete in (None, "unknown", next(other for other in WRITES if other != op)):
+                    rebuilt.awaiting_evidence = incomplete
+                    with self.assertRaises(sim.Stop):
+                        second.resume(record)
+                    self.assertEqual(total(server, "next"), 0)
+
+                # Knowing the operation enables inspection, never automatic replay.
+                rebuilt.awaiting_evidence = op
+                second.resume(record)
+                self.assertEqual(record["conflicts"], [rebuilt])
+                self.assertEqual(server.by_op()[op], 1)
+                self.assertEqual(server.agent_comments("t0"), [])
+                self.assertEqual(server.tasks["t0"]["fields"]["status"], "open")
+
+    def test_rebuilt_explicit_rejection_allows_only_checked_retry(self):
+        for op in WRITES:
+            with self.subTest(op=op):
+                server = sim.FakeClickUp(sim.tree(1), daily_limit=4)
+                intent = ({"fields": {"status": "review"}, "expect": {"status": "open"}}
+                          if op == "update_task" else {"notes": ["Ready"]})
+                sent = sim.Item("t0", progress_id="draft", **intent)
+                state = sim.Agent(server, "after").run([sent])
+                self.assertEqual(state["uncertain"], [sent])
+                note = json.loads(json.dumps({
+                    "task_id": sent.task_id, "progress_id": sent.progress_id, "parent": sent.parent,
+                    "op": sent.awaiting_evidence, "rejected": sent.rejected_before_execution,
+                    "resume_at": state["resume_at"],
+                }))
+                self.assertIs(note["rejected"], True)
+                server.new_day()
+                rebuilt = sim.Item(note["task_id"], progress_id=note["progress_id"], **intent)
+                rebuilt.parent = note["parent"]
+                rebuilt.awaiting_evidence = note["op"]
+                rebuilt.rejected_before_execution = note["rejected"]
+                second = sim.Agent(server, "after", name="next")
+                record = {**second.ledger, "resume_at": note["resume_at"], "uncertain": [rebuilt]}
+                second.resume(record)
+                self.assertEqual(record["verified"], [rebuilt])
+                self.assertEqual(server.by_op(outcome="ok")[op], 1)
+                check_verification(self, server, "next")
+
+    def test_external_confirmation_can_resolve_an_unknown_wait(self):
+        server = sim.FakeClickUp(sim.tree(1), daily_limit=0, daily_wait=None)
+        item = sim.Item("t0", notes=["Ready"])
+        state = sim.Agent(server, "after").run([item])
+        server.new_day()
+        second = sim.Agent(server, "after", name="next")
+        second.resume(state)
+        self.assertEqual(total(server, "next"), 0)
+        second.resume(state, access_confirmed=True)
+        self.assertEqual(state["verified"], [item])
+
+    def test_daily_reason_wins_even_with_seconds_left_or_no_time(self):
+        for delay in (15, None):
+            with self.subTest(delay=delay):
+                server = sim.FakeClickUp(sim.tree(2), daily_limit=4, daily_wait=delay)
+                first = sim.Agent(server, "after")
+                items = [sim.Item(f"t{i}", notes=["Ready"]) for i in range(2)]
+                state = first.run(items)
+                self.assertEqual(first.retry_after, delay)
+                self.assertEqual(first.tally, server.by_op())
+                self.assertEqual(total(server), 5)
+                second = sim.Agent(server, "after", name="next")
+                second.resume(state)
+                self.assertEqual(total(server, "next"), 0)
+                self.assertEqual(state["uncertain"], items[:1])
+                self.assertEqual(state["pending"], items[1:])
+
+    def test_ambiguous_limit_does_not_trigger_a_probe(self):
+        class Unclear(sim.FakeClickUp):
+            def _enter(self, op, target, agent):
+                self.calls.append((agent, op, target, "unknown"))
+                raise sim.UnknownLimit()
+
+        server = Unclear(sim.tree(1))
+        item = sim.Item("t0", notes=["Ready"])
+        state = sim.Agent(server, "after").run([item])
+        sim.Agent(server, "after", name="next").resume(state)
+        self.assertEqual(state["pending"], [item])
+        self.assertEqual(total(server), 1)
+
+    def test_do_not_replace_acknowledged_but_removed_or_reverted_work(self):
+        for kind in ("comment", "field"):
+            with self.subTest(kind=kind):
+                server = sim.FakeClickUp(sim.tree(1), daily_limit=5)
+                item = (sim.Item("t0", notes=["Ready"]) if kind == "comment" else
+                        sim.Item("t0", fields={"status": "review"}))
+                state = sim.Agent(server, "after").run([item])
+                self.assertEqual(state["uncertain"], [item])
+                if kind == "comment":
+                    server.tasks["t0"]["comments"].pop()
+                else:
+                    server.tasks["t0"]["fields"]["status"] = "open"
+                server.new_day()
+                sim.Agent(server, "after", name="next").resume(state)
+                self.assertEqual(state["conflicts"], [item])
+                self.assertEqual(sum(server.by_op()[op] for op in WRITES), 1)
+
+    def test_generic_daily_message_on_a_write_does_not_prove_rejection(self):
+        class NoEvidence(sim.FakeClickUp):
+            def _enter(self, op, target, agent):
+                if op == "create_comment":
+                    self.calls.append((agent, op, target, "refused"))
+                    raise sim.DailyLimit(retry_after=20)
+                return super()._enter(op, target, agent)
+
+        server = NoEvidence(sim.tree(1))
+        item = sim.Item("t0", notes=["Ready"])
+        state = sim.Agent(server, "after").run([item])
+        server.new_day()
+        sim.Agent(server, "after", name="next").resume(state)
+        self.assertEqual(server.by_op()["create_comment"], 1)
+        self.assertEqual(state["conflicts"], [item])
+
+    def test_lost_reply_then_human_reversal_never_proves_non_application(self):
+        for op in WRITES:
+            with self.subTest(op=op):
+                server = sim.FakeClickUp(sim.tree(1), daily_limit=5, lose={(op, "t0")})
+                item = (sim.Item("t0", notes=["Ready"]) if op == "create_comment" else
+                        sim.Item("t0", fields={"status": "review"}))
+                state = sim.Agent(server, "after").run([item])
+                self.assertEqual(state["uncertain"], [item])
+                if op == "create_comment":
+                    server.tasks["t0"]["comments"].pop()
+                else:
+                    server.tasks["t0"]["fields"]["status"] = "open"
+                server.new_day()
+                sim.Agent(server, "after", name="next").resume(state)
+                self.assertEqual(server.by_op()[op], 1)
+                self.assertEqual(state["conflicts"], [item])
+                self.assertEqual(server.agent_comments("t0"), [])
+                self.assertEqual(server.tasks["t0"]["fields"]["status"], "open")
+
+    def test_temporary_wait_before_reconciliation_and_exact_attempt_count(self):
+        server, agent = sim.temporary_limit("after")
+        self.assertEqual(server.clock, total(server) + 2 * 30)
+        self.assertEqual(agent.tally, server.by_op())
+        check_verification(self, server, "after")
+
+    def test_verified_field_is_preserved_when_comment_confirmation_stops(self):
+        server = sim.FakeClickUp(sim.tree(1), daily_limit=8)
+        item = sim.Item("t0", fields={"status": "review"}, notes=["Ready"])
+        state = sim.Agent(server, "after").run([item])
+        self.assertEqual(state["uncertain"], [item])
+        self.assertEqual(item.acknowledged_fields, {"status": "review"})
+        server.new_day()
+        sim.Agent(server, "after", name="next").resume(state)
+        self.assertEqual(state["verified"], [item])
+        for op in WRITES:
+            self.assertEqual(server.by_op()[op], 1)
 
 
 if __name__ == "__main__":

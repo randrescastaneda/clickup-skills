@@ -9,76 +9,62 @@ compatibility: Works from project instructions and the current conversation with
 
 A call is one request to a ClickUp MCP tool. The other ClickUp skills follow this guide whenever they call ClickUp. Its purpose is to protect a limited, shared allowance **without dropping any required check**: scope and ancestry, duplicate checks, pre-write reads, read-back, complete history and cross-system links stay exactly as the other skills require.
 
-For an ordinary request (one or a few tasks), apply it silently: no estimate, no usage talk, no extra call. Its rules matter for large operations, parallel agents and limits.
+For an ordinary request (one or a few tasks), apply it silently: no advance estimate, usage discussion or extra call unless a limit or warning applies. Its rules matter for large operations, parallel agents and limits.
 
 ## What is known about the limits
 
-- **Daily allowance.** [ClickUp's server guide](https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server) says each tool call counts as one, the allowance is per person, and every connected app shares it (Claude, Codex, Cursor and others). It is a rolling 24 hours that starts with the first request. A new chat, project, model or reconnection does not create a new allowance, and **switching between Claude and Codex (or any other client) draws on the same one**. Plan sizes differ by plan generation and add-on; see [ClickUp's plan tables](https://help.clickup.com/hc/en-us/articles/20686299081879-ClickUp-AI-feature-availability-and-limits). Some plans have no daily cap.
-- **Short-term limits.** ClickUp's per-minute API limits also apply and are shared with the public API. They clear in seconds or minutes.
-- **Not published:** the remaining balance, whether refused or failed calls count, and the unit of `retryAfter`. ClickUp's own count can exceed what any one app sees. Treat an unknown balance as unknown: never subtract your count from a plan size to claim what is left.
+- [ClickUp's server guide](https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server) counts one unit per tool call, excluding `initialize` and `tools/list`. Where a daily cap applies, the 24 hours start with the first request. **Switching between Claude and Codex never gives a new ClickUp allowance.** All connected apps share it per person, across chats, projects and models.
+- [ClickUp's plan tables](https://help.clickup.com/hc/en-us/articles/20686299081879-ClickUp-AI-feature-availability-and-limits) distinguish existing and new plans. Per-minute limits shared with the public API apply even without a daily cap.
+- These guides don't specify how to interpret a bare `retryAfter` number, how failures or hidden retries are counted, or how to see a live balance. Leave the balance unknown unless ClickUp reports it.
 
-## Large operations: estimate first
+## Count and plan
 
-An operation is large when it touches more than a handful of tasks or would take more than about 20 calls (an adjustable example). Before the first call:
+Count each observed ClickUp MCP attempt once in this session by operation, including every page, retry and read-back. Mark failures and refusals on those attempts without adding them again. Keep planned calls separate. Label the tally an estimate. It misses other sessions, apps and unseen attempts. Never infer a balance from it. No logs, local helper or particular operating system are needed.
 
-1. Estimate from what you already know: the binding, earlier reads in this session, the user's request. Make **no discovery call just to estimate**.
-2. Count per item: task read 1; comment read 1 per page; field update 1 plus read-back 1; comment 1 plus read-back 1; parent-chain checks once per batch; extra list pages; confirmations the user must give. Give a range when page counts are unknown.
-3. Show the estimate, labelled as an estimate, with the balance stated as unknown unless ClickUp reported it. Propose batches (example: 10 items) and a warning point (example: 600 calls in the user's 24 hours). The user may change both; use their numbers when given.
-4. Report progress at the end of each batch, not per call. Reassess the estimate there.
+For large work (many items or expensive histories), before calling:
 
-Example: "About 70–90 ClickUp calls (estimate) for 10 tasks, in one batch. I can't see your remaining allowance or other apps' use. Start?"
+1. Use the request, binding and available reads. Never call just to estimate. Allow for scope and parent checks, task reads, list and discussion pages including replies, changes and their read-backs. Include required refreshes and duplicate checks. Give a range and assumptions for unknowns. List user approvals separately.
+2. For example, ten single-comment updates with one task read, one comment page, one post and one confirmation page each, plus two shared parent reads, cost about 42 calls after setup. More pages or checks cost more.
+3. Agree on a suitable batch size and warning point when needed. **10 items, 600 estimated session calls and a 5-minute planning window are adjustable examples.** Use the user's choices. At milestones report verified progress and revise the estimate. If attempts plus the next batch reach the warning point, warn before starting it and reassess size or timing. A warning grants no permission or capacity.
 
 ## Reuse reads safely
 
-A read may be reused only within the same account, Workspace, scope and permissions. Note when each read was made.
-
-| Use | Reuse a session read? |
-| --- | --- |
-| Planning, estimating, reporting, briefing helpers | Yes. Say how old it is when that matters. |
-| Pre-write check before changing status, fields or creating a comment or child | Yes, if it is the latest read of that object, taken after your own last write to it, within the reuse window (example: 5 minutes), and nothing intervened: no wait for the user, helper hand-back, limit pause or new session. Otherwise read again. |
-| Replacing whole text (a task description, an issue or PR body) | No. Read immediately before. |
-| Read-back after a write | No. Always read back. The read-back can then serve as the next pre-write check for that object. |
-| Uncertain write, resume after a limit, another writer may be active | No. Read again. |
-
-- Check the parent chain to the bound root once per batch. Check it again if a fresh read shows a different parent or List.
-- Duplicate checks still read every page of the children or comments they search.
-- If a fresh read shows a person changed something you planned to change, do not overwrite it. Read the discussion, flag the conflict and leave that item pending.
+- Group identical planning requests before sending them. One coordinator can fetch a complete list once for several helpers. Match the same session, account, Workspace, scope, permissions, tool, target, filters, requested fields and pages. Keep the read time. Use recent results for planning or reporting only while they remain relevant.
+- A time window alone never proves freshness. Discard affected reads after changes, possible concurrent edits, waits, hand-backs, limits or a new session. Recheck the parent chain per batch and after interruptions or a move. Stop if scope is uncertain.
+- Make the current task and discussion reads part of the required pre-write check. An uninterrupted check can serve both purposes. Never substitute an earlier planning snapshot. Read whole text immediately before replacing it. Check all required pages for duplicates and always read back each change. Only a still-current read-back can double as the next immediate check of that object.
+- Compare affected fields and discussion with the approved plan. On a human edit that conflicts, preserve it, flag it and leave the change pending. If another writer may intervene, coordinate before writing. A read cannot prevent a race.
 
 ## Fetch less, write less
 
-- Ask only for the relevant tasks. When a verified time of the last sync exists, ask only for items changed since then, minus a margin for clock differences. A task's update time does not prove that no comment was added: read comments, or use a bulk signal such as comment counts if the connected server offers one (discover its schema first).
-- Read every page of what you ask for. A partial page set never proves absence.
-- Combine compatible field changes into one update, and related progress notes into one comment. Use a bulk operation the server offers when each item can still be read back.
-- Give each distinct progress update its own stable key. Keep it for retries across sessions. A later milestone gets a new key even if the wording repeats. Count an update as delivered only when one comment matches both the key and the intended update on the correct task. Flag conflicting or multiple matches for review.
-- Do not re-read only to report: use the read-backs.
+- Read only relevant tasks. When safe, filter changes from the last verified sync with a margin for clock differences. Advance that point only after complete verification. Task timestamps and unchanged comment counts can miss edits or replies. When discussion matters, read complete histories including required replies. Where possible, check each discussion just before deciding on that item so a separate planning scan is unnecessary.
+- Combine compatible field changes and related progress notes within their approved scope. Use bulk operations only if each item's checks, outcome and read-back remain available. Report from verified results.
+- Give each distinct progress update its own stable key. Keep it for retries across sessions. A later milestone gets a new key even if the wording repeats. Require exactly one matching key and intended update on the correct task. Flag conflicting or multiple matches for review.
 
 ## Several agents
 
-- By default one coordinator talks to ClickUp. It reads, gives each helper only the IDs, facts and acceptance criteria it needs, with the time of the read, and does all writes and read-backs itself.
-- If helpers must call ClickUp, give each an explicit task and non-overlapping items, one agreed writer per task, and a share of the estimate. Stagger large batches across projects.
-- Agents on other machines or in other apps cannot see your count or your reads. Do not promise coordination you cannot observe; tell the user to stagger that work.
-
-## Count your own calls
-
-Keep a running tally of the ClickUp calls you make in this session, by kind: reads, extra pages, writes, read-backs, refused. Count each call once, even if a log or tool shows it twice. Label it an estimate that excludes other apps, other sessions and anything ClickUp counts differently. No local history, helper or operating system is needed. Warn once at each threshold the user set, or at the batch warning point.
+One coordinator normally handles all ClickUp reads and writes. Give helpers only the relevant IDs, facts, acceptance criteria and read time. If calls must be delegated, assign explicit, non-overlapping tasks, one writer per item and a share of the estimate. Stagger known batches across projects. Share stop signals where possible. Never promise coordination across apps or machines that cannot share state.
 
 ## When ClickUp refuses a call
 
-| Signal | Treat as | Do |
-| --- | --- | --- |
-| `retryAfter` of seconds or minutes, or a per-minute message | Short-term limit | For a read: wait the stated time, then retry at most twice (adjustable). For a write: treat its outcome as uncertain and read before any retry. If it persists, stop and report. |
-| A daily-limit message, or `retryAfter` of hours | Daily allowance used | **Stop all new ClickUp calls** in this session, including reads and checks. Record the reported retry time exactly as given. |
-| A limit error without detail | Unknown | Treat it once as short-term. If it repeats, treat it as daily. |
+Use the explicit reason first. A daily window can have only seconds left. Neither the wait length nor `RATE_LIMIT_EXCEEDED` alone proves which limit fired.
 
-After a daily refusal, finish independent local work. Do not poll, schedule an automatic retry or start a background job unless the user asks. Never switch client, provider, account or backend to get around a limit: the allowance is shared, and the selection rules forbid it.
+| Signal | Action |
+| --- | --- |
+| Daily refusal, even with a short wait | **Stop all new ClickUp calls**, including checks and queued work. Notify participating agents. Finish safe local work only. |
+| Explicit temporary or per-minute limit | Respect the stated wait. Retry only eligible reads, at most twice by default. If the wait is unclear, retries run out or the signal changes, stop and reassess. A sent write needs reconciliation after the wait, never an automatic resend. |
+| Ambiguous limit or unclear retry time | Pause, preserve the response's timing information and report the uncertainty. Do not probe or guess units. |
 
-Track each change separately in the [handoff](../clickup-handoff/SKILL.md). Record the key and any returned ID, without task text, along with the retry time.
+Record the reported retry time or delay exactly, with the observation time and time zone. Mark missing timing unknown. Carry the pause into the next session. Never change client, provider, account or backend to evade a limit. Do not poll, schedule retries or start background jobs without explicit permission.
 
-- **Pending** means the change has yet to be sent.
-- **Uncertain** starts when sending begins. Keep it here if the request failed or if ClickUp acknowledged it but the follow-up check was blocked or incomplete.
+Keep a [private handoff](../clickup-handoff/SKILL.md) in an approved private location or give the user a short note to paste into the next session. A new chat may not see the old one. Include the approved scope, last check, pause and timing, and each change by service, target, stable key, returned ID if any, evidence of any explicit rejection before execution and a reference to the approved intent. Omit task text and credentials.
+
+- **Pending** means unsent. Flag conflicts for review.
+- **Uncertain** starts at send, including lost replies and blocked or incomplete confirmations.
 - **Verified** requires reading back the intended result.
 
-After the retry time, check uncertain changes first. If interrupted again, preserve all unresolved entries and stop. Only a complete check showing the change is absent permits a new attempt under the original approval. Refresh pending items before continuing. Skip verified items unless the work touches them again.
+When resuming interrupted work without a complete record, ask for the handoff or missing facts before calling ClickUp. Do not guess keys or reconstruct approvals. Resume only after the reported wait, or if timing is unknown, when the user or ClickUp confirms restored access without a probe. Recheck identity, permissions and scope. Reconcile uncertain changes first with fresh complete reads. If interrupted again, retain all unresolved entries. Skip verified changes, refresh pending work and do only what is still authorized.
+
+Retry only with positive evidence that the change never took effect, such as explicit rejection before execution, **and** a complete fresh check. A limit message alone, a missing comment or a field back at its old value cannot prove this. A person may have undone a change even when the original reply was lost. Flag missing or conflicting evidence for review and never create a replacement.
 
 ## Recommend a working pattern
 
@@ -103,6 +89,6 @@ These choices adjust optional activity only. No preference grants permission to 
 
 When setting up a personal project or after a limit, offer once: this session only, a rule saved in the named personal project, or no change. Check which project instructions the agent actually reads. Common choices are `AGENTS.md` for Codex and `CLAUDE.md` for Claude Code. For another agent, use its documented equivalent. If the agents share an instruction file, keep one rule there. Preview the exact path and text before saving.
 
-> Use clickup-usage for this project. Estimate ClickUp calls before large updates, batch them in groups of 10, and stop new ClickUp calls after a daily refusal. Keep all required checks.
+> Use clickup-usage for this project. Estimate ClickUp calls before large updates, use agreed batch sizes, and stop new ClickUp calls after a daily refusal. Keep all required checks.
 
 Explain that the file affects future sessions and may be shared. Recommend session-only if ownership or privacy is unclear. Wait for explicit approval; never put a personal preference in shared or global instructions. Preserve unrelated text, skip an equivalent rule, save no account details, usage history or task data, and verify the edit.

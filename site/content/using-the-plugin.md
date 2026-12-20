@@ -33,13 +33,27 @@ Choose **on request** for occasional use, **milestones** for grouped updates, or
 
 [ClickUp counts calls per person, across all your connected apps](https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server), over a rolling 24 hours. Switching between Claude, Codex or another app, or opening a new chat, does not give you a new allowance. The [usage guide](clickup-usage.html) leaves ordinary requests unchanged. Before a large update it estimates the calls, proposes batches (for example 10 tasks) and a warning point you can change, and reuses recent reads where that is safe. It counts only its own calls in the current conversation and labels that count an estimate: it cannot see other apps or your remaining balance.
 
-If ClickUp reports that the daily allowance is used, the agent stops calling ClickUp, notes the retry time ClickUp gave, and finishes local work. If ClickUp accepted an update but the agent could not confirm it, the agent checks for it before trying again. Each milestone has its own label, so confirming “Draft ready” still leaves “Review complete” to be posted.
+For example, three helpers may need the same list to plan their work. One coordinator can read all its pages once, then share only the details each helper needs. Before changing a task, the coordinator still checks the current task and discussion.
+
+### Continue after a limit
+
+A short wait can mean the daily allowance is about to renew. The agent checks the reason ClickUp gave. For an explicit temporary limit, it waits and can retry a read a limited number of times. For a daily refusal, it stops all ClickUp calls, records the reported wait and continues independent local work. If the reason is unclear, it pauses instead of guessing.
+
+Keep the private [handoff](clickup-handoff.html) for your next conversation. You can use this request when switching agents.
+
+```prompt
+Resume the interrupted work using this private handoff. Check what is
+missing before contacting ClickUp. Respect any wait, then verify uncertain
+changes first. Leave anything a person may have undone for review.
+```
+
+Suppose the agent posted “Draft ready” and lost the reply. An empty discussion later could mean a teammate removed the comment. The agent leaves it for review. Another attempt requires evidence that the first request never took effect and a fresh check for duplicates.
 
 ### What if the task changes during work?
 
 The agent compares ClickUp's requirements and comments with project results when work resumes and before reporting milestones. For example, if a teammate changes the requested date range while a report is running, the agent flags the difference before marking the report complete.
 
-If the allowance runs out, the handoff says when ClickUp was last checked, which updates were never sent and which might already have arrived. On the next authorized check the agent looks for changes and missing updates before posting. Changes can still go unnoticed between checks.
+The agent can miss changes between checks. If another person is actively editing the same task, agree on who will make the next change.
 
 ## A good first request
 

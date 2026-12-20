@@ -34,7 +34,15 @@ On machines that support folder links, each Codex skill folder can point to the 
 2. Update a shared set once at its original location. Add a matching link for each new skill. Preserve customizations and keep backups outside the folders the agents search. If you use separate copies, update each with its original installer.
 3. Open fresh sessions and check that each agent lists each skill once. Ask it to open the usage guide and its linked handoff instructions. Verify the selected connections separately before live work.
 
-Sharing files does not share approvals, conversation history or counts of calls. [ClickUp applies a person's allowance across apps](https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server). When switching agents, pass along the last check time, verified changes, unsent updates and uncertain results. Check uncertain results before trying again. Only save personal preferences in a project file the user has approved.
+Before copying files for another agent, check whether it already lists all seven skills. Some agents read the shared folder directly. For example, run `copilot skill list` in a Copilot CLI version that supports it. If each skill appears once and the agent can open the usage and handoff guides, no extra copy is needed.
+
+Sharing files does not share approvals, conversation history or call counts. [ClickUp applies a person's allowance across apps](https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server). A new chat may need the private handoff from the previous one.
+
+### Resume an interrupted update
+
+1. Carry over the approved scope, the last check and any wait ClickUp reported. Keep verified, unsent and uncertain changes separate. Include each intended action, its target, the stable label used to recognize it and any returned ID or explicit rejection. Keep task text and credentials out of the note.
+2. If the note is incomplete, recover the missing facts before calling ClickUp. Respect the pause in the new agent. If the timing is unknown, wait for confirmation that access has returned.
+3. Check uncertain changes first. A missing comment or restored field value can reflect a person's decision. Preserve it and flag the conflict. Retry only when fresh checks and positive evidence show that the original change never took effect.
 
 ### Another compatible agent
 

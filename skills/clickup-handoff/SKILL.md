@@ -22,6 +22,8 @@ A selected backend that is missing, banned or unauthenticated means STOP and rep
 Open linked skills by name if the agent cannot follow relative links. For every official ClickUp MCP call, follow [clickup-usage](../clickup-usage/SKILL.md). Ordinary requests need nothing extra. Estimate and batch large operations, reuse reads only as it allows, and stop new ClickUp calls after a daily refusal.
 <!-- selection-check:end -->
 
+Before any remote step, check the [usage handoff](../clickup-usage/SKILL.md#when-clickup-refuses-a-call). Honor a recorded pause even in a new session. If resuming interrupted work without its record, obtain the missing details before calling ClickUp. Keep deferred checks and updates local until permitted to resume. Reconcile uncertain changes before routine sync or new writes.
+
 Write multi-line text to a temporary file outside the repository (`$TMPDIR` on macOS and Linux, `%TEMP%` on Windows); `TEMP_DIR` in the examples stands for that folder.
 
 ## Hosted ClickUp (default and remote-only)
@@ -66,7 +68,7 @@ Reconciliation records an inspection decision; it does not inspect ClickUp itsel
 - Do not print task bodies, credentials or the whole state file into unrelated logs.
 - Never use `--not-applied` just to clear an inconvenient error.
 - Never change backends to replay an uncertain write.
-- Save the handoff as a task comment only when the user's work authorizes that update; otherwise return it in chat.
+- Save the handoff as a task comment only when the user's work authorizes that update; otherwise return it in chat. For interrupted work, provide the private recovery note from `clickup-usage` in a form the user can carry into a new chat. Keep private recovery details out of task comments.
 - Leave review and complete statuses unchanged unless the completion workflow establishes their evidence.
 - Never claim a test, sync, deployment or merge occurred without evidence.
 

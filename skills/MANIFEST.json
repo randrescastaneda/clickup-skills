@@ -1,6 +1,6 @@
 {
   "package": "clickup-skills",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "note": "Each installed skill folder also receives LICENSE; installers may add their own receipt files.",
   "license": {
     "file": "LICENSE",
@@ -19,7 +19,7 @@
       "references/synchronization.md": "3aedfb376716688003f1d4bd36b3df92cf0a4d256060efd6b73fd3484bd74668"
     },
     "clickup-handoff": {
-      "SKILL.md": "4d2f07626c97f1f6f91b7918a79c405690e3bde0e582f2c38a12fdfc2d777ce5",
+      "SKILL.md": "f05538e9717480a185c1b65748c52bb5f7d300462560a4520cb4aa845263c9c4",
       "agents/openai.yaml": "2f63f9af37ddb7aae8791ca625da578533979bb76ea67ac92f89cb5aed1b4396"
     },
     "clickup-route": {
@@ -32,7 +32,7 @@
       "references/manual-install.md": "f16cf283c108d5e6ea2d49178669c2df05df56b0f24a3b231631c229711b750a"
     },
     "clickup-usage": {
-      "SKILL.md": "dc9bebf610bbdd26983ff8e7af7da4f709e374b5ba2d7a0fc921a69db06ce5ba",
+      "SKILL.md": "d136664f32dcdfa749f9101088b28975467711af451661fb325c5b71e4d893f6",
       "agents/openai.yaml": "ecac2658595d9a76335c8b871ddb4ccb8c473068d9f109adb60969696869c1dc"
     },
     "clickup-work-task": {

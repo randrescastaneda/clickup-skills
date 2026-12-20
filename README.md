@@ -37,7 +37,11 @@ advanced options, not required installation steps.
 There is no paid integration dependency. ClickUp/GitHub service permissions,
 rate limits, plan features, and your model provider's charges still apply.
 
-The other skills follow one shared guide, [clickup-usage](skills/clickup-usage/SKILL.md), to use ClickUp calls sparingly: estimates and batches for large updates, safe reuse of recent reads, and a safe stop and resume after ClickUp's daily limit. You can also ask it how often to contact ClickUp for a project; saving a project rule is optional.
+### Planning calls and resuming work
+
+All six other skills follow [clickup-usage](skills/clickup-usage/SKILL.md). A routine update needs no extra call to measure usage. For larger jobs, one agent can gather a list once for several helpers. The agent estimates its own calls and keeps the checks needed before and after each change.
+
+After a daily refusal, save the private [handoff](skills/clickup-handoff/SKILL.md) for the next session. Switching agents does not reset the allowance. If a reply was lost, a missing comment could mean someone removed it. The agent checks what happened and retries only with evidence that the original request never took effect.
 
 ### Using the same skills in different agents
 
