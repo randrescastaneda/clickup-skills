@@ -12,13 +12,14 @@ compatibility: Requires the official ClickUp MCP authorized in the agent, or the
 
 The user selects the ClickUp mode and the GitHub backend at setup, independently of each other. Do not infer the selection from the tools that happen to be listed.
 
-1. If the user, the project instructions or the setup report state the selection, use it. With a shell and the plugin source, `python3 scripts/setup.py status --client CLIENT` prints the recorded selection and changes nothing.
+1. If the user, the project instructions or the setup report state the selection, use it. For a supported client with a shell and the plugin source, `python3 scripts/setup.py status --client CLIENT` prints the recorded selection and changes nothing.
 2. If nothing states it, assume the default, **hosted** ClickUp (official OAuth MCP, `https://mcp.clickup.com/mcp`) with **`gh`** for GitHub, and confirm it with the user before the first write.
 3. The **hosted** GitHub backend (an approved hosted GitHub connection instead of `gh`) applies only when the user selected it.
 4. **remote-only** permits hosted connections only: never `gh`, never a local ClickUp tool.
 5. **local-helper** applies only when the user selected it and `get_bound_task` succeeds for a bound root task. A `clickup_work` server that merely starts is not enough. The local-helper steps in this skill apply only in this mode.
 
 A selected backend that is missing, banned or unauthenticated means STOP and report; never switch backends on your own. One `gh` sign-in serves all authorized repositories: verify each project's exact repository and create no per-repository token. Never use `cup`, `cu-work` or a bridge for hosted ClickUp. Before any hosted write, follow the guarded protocol in the sibling skill `clickup-github`, file `references/official-mcp-issue-first.md`. Those are agent checks, outside helper receipts, locks and completion gates.
+Open linked skills by name if the agent cannot follow relative links. For every official ClickUp MCP call, follow [clickup-usage](../clickup-usage/SKILL.md). Ordinary requests need nothing extra. Estimate and batch large operations, reuse reads only as it allows, and stop new ClickUp calls after a daily refusal.
 <!-- selection-check:end -->
 
 ## Hosted ClickUp (default and remote-only)
@@ -28,7 +29,7 @@ A selected backend that is missing, banned or unauthenticated means STOP and rep
 3. Use the selected GitHub backend for GitHub operations: `gh`, or the approved hosted GitHub tools. In remote-only mode, hosted tools only.
 4. Never choose `cup`, `rest-mcp` or an unbound `clickup_work` merely because it appears in the client's tool list. Those are separate authentication and receipt domains.
 5. Before any hosted write, load the guarded protocol in the sibling skill `clickup-github`, file [`references/official-mcp-issue-first.md`](../clickup-github/references/official-mcp-issue-first.md).
-6. Before each direct host call, recheck the Workspace, List and ancestry. Preserve operation markers and receipts yourself: the helper's journal does not capture host calls.
+6. Before each direct host write, recheck the Workspace, List and parent in the pre-write read. Verify the chain to the bound root once per batch, and again if the parent or List changed (see `clickup-usage`). Preserve operation markers and receipts yourself: the helper's journal does not capture host calls.
 7. Use paginated host MCP reads for complete comment histories and threaded replies.
 8. If a hosted write fails, do not fall back to the CLI.
 
@@ -70,6 +71,7 @@ The routing table below applies to a local-helper installation with a working `c
 - If the selected backend is unavailable, stop and report it.
 - The user may explicitly choose another allowed backend before a new operation, after its authentication and scope are verified. That is not automatic fallback.
 - After a timeout, malformed response, rate-limit error during a write, or other uncertain outcome, inspect remote state first. Never replay the write through another backend.
+- For refusals and throttling, follow `clickup-usage`: bounded retries for reads only, and after a daily refusal no new ClickUp calls until the reported retry time. A different backend, client or account does not bring a new allowance.
 - Stop when authorization, scope or required evidence cannot be established.
 - Keep tokens in each teammate's own account.
 - Free MCP software still uses services with API and plan limits.

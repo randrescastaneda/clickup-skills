@@ -1,0 +1,4 @@
+interface:
+  display_name: "ClickUp Usage"
+  short_description: "Plan ClickUp calls and warn before heavy use"
+  default_prompt: "Use $clickup-usage to recommend how often to contact ClickUp for this project and preview a rule I could save."

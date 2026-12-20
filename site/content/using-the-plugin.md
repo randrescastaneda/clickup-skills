@@ -20,6 +20,27 @@ You do not need to remember `cu-work` commands, MCP tool names, or synchronizati
   your agent may use `clickup_work` for helper-enforced scope and durable
   receipts. The two authentication methods are separate.
 
+## How often should the agent contact ClickUp?
+
+In Codex type `$clickup-usage`. In Claude Code with personal skills type `/clickup-usage`. You can also ask by name in any agent that loads the [shared skills](clients.html#one-set-of-skills-across-agents). Try this when several projects compete for your allowance.
+
+```prompt
+Use clickup-usage. I work alone most days and share results on Fridays.
+Recommend when to check ClickUp. Show me the project rule before saving it.
+```
+
+Choose **on request** for occasional use, **milestones** for grouped updates, or **active collaboration** for work that changes throughout the day. Try the choice in one conversation or approve a short rule for a personal project.
+
+[ClickUp counts calls per person, across all your connected apps](https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server), over a rolling 24 hours. Switching between Claude, Codex or another app, or opening a new chat, does not give you a new allowance. The [usage guide](clickup-usage.html) leaves ordinary requests unchanged. Before a large update it estimates the calls, proposes batches (for example 10 tasks) and a warning point you can change, and reuses recent reads where that is safe. It counts only its own calls in the current conversation and labels that count an estimate: it cannot see other apps or your remaining balance.
+
+If ClickUp reports that the daily allowance is used, the agent stops calling ClickUp, notes the retry time ClickUp gave, and finishes local work. If ClickUp accepted an update but the agent could not confirm it, the agent checks for it before trying again. Each milestone has its own label, so confirming “Draft ready” still leaves “Review complete” to be posted.
+
+### What if the task changes during work?
+
+The agent compares ClickUp's requirements and comments with project results when work resumes and before reporting milestones. For example, if a teammate changes the requested date range while a report is running, the agent flags the difference before marking the report complete.
+
+If the allowance runs out, the handoff says when ClickUp was last checked, which updates were never sent and which might already have arrived. On the next authorized check the agent looks for changes and missing updates before posting. Changes can still go unnoticed between checks.
+
 ## A good first request
 
 ```prompt

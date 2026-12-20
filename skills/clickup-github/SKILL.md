@@ -12,13 +12,14 @@ compatibility: Requires the official ClickUp MCP authorized in the agent, or the
 
 The user selects the ClickUp mode and the GitHub backend at setup, independently of each other. Do not infer the selection from the tools that happen to be listed.
 
-1. If the user, the project instructions or the setup report state the selection, use it. With a shell and the plugin source, `python3 scripts/setup.py status --client CLIENT` prints the recorded selection and changes nothing.
+1. If the user, the project instructions or the setup report state the selection, use it. For a supported client with a shell and the plugin source, `python3 scripts/setup.py status --client CLIENT` prints the recorded selection and changes nothing.
 2. If nothing states it, assume the default, **hosted** ClickUp (official OAuth MCP, `https://mcp.clickup.com/mcp`) with **`gh`** for GitHub, and confirm it with the user before the first write.
 3. The **hosted** GitHub backend (an approved hosted GitHub connection instead of `gh`) applies only when the user selected it.
 4. **remote-only** permits hosted connections only: never `gh`, never a local ClickUp tool.
 5. **local-helper** applies only when the user selected it and `get_bound_task` succeeds for a bound root task. A `clickup_work` server that merely starts is not enough. The local-helper steps in this skill apply only in this mode.
 
 A selected backend that is missing, banned or unauthenticated means STOP and report; never switch backends on your own. One `gh` sign-in serves all authorized repositories: verify each project's exact repository and create no per-repository token. Never use `cup`, `cu-work` or a bridge for hosted ClickUp. Before any hosted write, follow the guarded protocol in the sibling skill `clickup-github`, file `references/official-mcp-issue-first.md`. Those are agent checks, outside helper receipts, locks and completion gates.
+Open linked skills by name if the agent cannot follow relative links. For every official ClickUp MCP call, follow [clickup-usage](../clickup-usage/SKILL.md). Ordinary requests need nothing extra. Estimate and batch large operations, reuse reads only as it allows, and stop new ClickUp calls after a daily refusal.
 <!-- selection-check:end -->
 
 Write multi-line text to a temporary file outside the repository (`$TMPDIR` on macOS and Linux, `%TEMP%` on Windows); `TEMP_DIR` in the examples stands for that folder.

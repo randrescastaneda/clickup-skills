@@ -421,7 +421,7 @@ def setup_host(args, home):
         atomic_write(destination, merged)
     save_json(receipt_path, {"config": str(destination), "servers": owned,
                              "mode": mode, "github": github_backend})
-    print("\nOAuth setup complete: " + ("external skills unchanged" if args.skip_skills else "six managed skills") +
+    print("\nOAuth setup complete: " + ("external skills unchanged" if args.skip_skills else "managed skills installed") +
           ", official ClickUp MCP configuration. GitHub backend: " + github_backend + ".")
     print("Client settings: " + str(destination))
     print("Hosted ClickUp: no ClickUp desktop app, API token, local helper, CLI, or mcp-remote bridge.")

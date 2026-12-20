@@ -1,6 +1,7 @@
 """Cross-client contract and isolated installer tests, without any user settings."""
 
 import copy
+import hashlib
 import importlib.util
 import json
 import os
@@ -92,6 +93,39 @@ class ClientContracts(unittest.TestCase):
         self.assertEqual(skill_directory("copilot", project_dir=project), project.resolve() / ".github/skills")
         self.assertEqual(skill_directory("kilo", project_dir=project), project.resolve() / ".kilo/skills")
         self.assertEqual(skill_directory("claude", home=home), home / ".claude/skills")
+
+
+class PortableSkills(unittest.TestCase):
+    def test_same_bundle_in_both_clients_and_an_unlisted_agent(self):
+        manifest = json.loads((ROOT / "skills/MANIFEST.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            custom = home / "another agent" / "skills"
+            command = [sys.executable, str(ROOT / "scripts/install_skills.py"), "--destination", str(custom)]
+            for flags in ([], ["--update"]):
+                subprocess.run(command + flags, check=True, capture_output=True)
+            paths = [custom]
+            for client in ("codex", "claude"):
+                folder = skill_directory(client, home=home)
+                installer.install(folder)
+                paths.append(folder)
+            for folder in paths:
+                self.assertEqual({p.name for p in folder.iterdir()}, set(manifest["skills"]))
+                for name, files in manifest["skills"].items():
+                    for relative, expected in {**files, "LICENSE": manifest["license"]["sha256"]}.items():
+                        path = folder / name / relative
+                        self.assertFalse(path.is_symlink())
+                        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), expected, str(path))
+            self.assertEqual(list(custom.parent.iterdir()), [custom])
+
+    def test_explicit_folder_never_overrides_a_project_scope(self):
+        with tempfile.TemporaryDirectory() as temp:
+            dest = Path(temp) / "other"
+            result = subprocess.run([sys.executable, str(ROOT / "scripts/install_skills.py"),
+                                     "--destination", str(dest), "--scope", "project", "--project-dir", temp],
+                                    capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(dest.exists())
 
 
 class InstallerBehavior(unittest.TestCase):

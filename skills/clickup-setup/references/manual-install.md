@@ -8,7 +8,7 @@ You are a coding agent asked to install ClickUp Skills. Follow these steps in or
 - Never ask for, read or store a token or password.
 - Never run a downloaded script. This procedure only copies Markdown, YAML and JSON files and edits one settings file.
 - Never write to ClickUp or GitHub.
-- An installation covers one agent. To use the skills in another agent, run this procedure again for that agent.
+- Check each requested agent. If skill folders are linked, verify and update their common source once. Preserve the links and include new skills in each approved location. Sign-ins are separate.
 - Never leave two copies of the skills for the same agent: every skill would appear twice. Step 3 checks for this.
 - If anything conflicts with what is already installed, stop and ask.
 
@@ -28,24 +28,24 @@ Find the latest tag with `git ls-remote --tags https://github.com/randrescastane
 
 Do this before downloading anything.
 
-1. Look for the folders `clickup-bind-project`, `clickup-github`, `clickup-handoff`, `clickup-route`, `clickup-setup` and `clickup-work-task` in the client's user skills folder and, if you are inside a project, its project skills folder (table in step 8). For Kilo also look in `~/.kilocode/skills/`, and for Codex in `~/.codex/skills/`: `gh skill` puts its copies there.
+1. Look for the folders `clickup-bind-project`, `clickup-github`, `clickup-handoff`, `clickup-route`, `clickup-setup`, `clickup-usage` and `clickup-work-task` in the client's user skills folder and, if you are inside a project, its project skills folder (table in step 8). For Kilo also look in `~/.kilocode/skills/`, and for Codex in `~/.codex/skills/`: `gh skill` puts its copies there.
 2. Claude Code only: run `claude plugin list` and look for `clickup-skills`.
 3. If you find nothing, continue with step 4.
 4. If you find an installation, work out which method installed it:
 
 | Sign | Installed by | How that method upgrades it |
 | --- | --- | --- |
-| A `.clickup-skills.json` file in each folder | This project's installer (npx, or `python3 scripts/setup.py`) | Rerun the same `onboard --client CLIENT` command |
+| A `.clickup-skills.json` file in each folder | This project's installer | Repeat the original `onboard` command, or for skills alone repeat `scripts/install_skills.py` with the same target and `--update` |
 | `SKILL.md` frontmatter has a `metadata:` block with `github-` or `local-path` keys | `gh skill install` | `gh skill update --all`, adding `--dir FOLDER` if it was installed with `--dir` |
 | The `clickup-skills` plugin is listed | The Claude Code marketplace plugin | `claude plugin update clickup-skills@clickup-skills-marketplace` |
-| None of these | A manual copy made with this runbook, or `npx skills` | Step 12, or `npx skills update` |
+| None of these | A manual copy, or `npx skills` | Step 12, or `npx skills update` |
 
-5. **Stop.** Tell the user what you found, where, and which method installed it. Ask them to choose one:
+5. Report the location and installation method. If the user has not already chosen, stop and ask which action to take.
    - **Leave it as it is.** Change nothing and end here.
-   - **Remove it.** Move the six folders into a dated backup folder beside the skills folder, not inside it (for example `~/.kilo/clickup-skills-backup-DATE/`); do not delete them. Remove the plugin with `claude plugin uninstall clickup-skills@clickup-skills-marketplace`. Leave the settings file and its ClickUp server entry alone unless the user asks. Then end here, or continue with step 4 if the user also wants a fresh install.
+   - **Remove it.** Move only this package’s installed skill folders into a dated backup folder beside the skills folder, not inside it (for example `~/.kilo/clickup-skills-backup-DATE/`); do not delete them. Remove the plugin with `claude plugin uninstall clickup-skills@clickup-skills-marketplace`. Leave the settings file and its ClickUp server entry alone unless the user asks. Then end here, or continue with step 4 if the user also wants a fresh install.
    - **Upgrade it.** Either with the method that installed it (table above), or by switching to this manual method: remove the existing copy as described, then continue with step 4.
 
-**Check:** before you continue, no copy of the six skills remains for this agent, in either scope or as a plugin.
+**Check:** for a fresh install, no other copy of these skills remains for this agent, in either scope or as a plugin.
 **Stop** if the user has not chosen, or if a copy would remain next to the new one.
 
 ## 4. Get the source
@@ -60,12 +60,12 @@ Create a new, empty temporary folder outside any project and work there. Follow 
 4. Fetch `https://raw.githubusercontent.com/randrescastaneda/clickup-skills/TAG/skills/MANIFEST.json`, then each file it lists, at `https://raw.githubusercontent.com/randrescastaneda/clickup-skills/TAG/skills/SKILL_NAME/PATH`, and `.../TAG/LICENSE`.
 5. A folder the user provides.
 
-**Check:** the source has `LICENSE`, `skills/MANIFEST.json` and six folders under `skills/`, each with a `SKILL.md`. If you used a tag, the manifest's `version` matches it (without the leading `v`); otherwise note the commit SHA.
+**Check:** the source has `LICENSE`, `skills/MANIFEST.json` and every folder listed in that manifest under `skills/`, each with a `SKILL.md`. If you used a tag, the manifest's `version` matches it (without the leading `v`); otherwise note the commit SHA.
 **Stop** if none of the options works, or if the check fails.
 
 ## 5. Preflight the destination
 
-After step 3 the destination is normally empty. Find the skills folder for the client and scope in the table in step 8, and confirm it for each of the six skills:
+For a skills-only copy in another compatible agent, use its documented skills folder. After step 3 the destination is normally empty. Find the skills folder for the client and scope in the table in step 8, and confirm it for each skill listed in the source manifest:
 
 | Destination folder | Action |
 | --- | --- |
@@ -79,7 +79,7 @@ Ignore `LICENSE` and installer receipts (`.clickup-skills.json`) when comparing.
 
 Copy each absent skill folder whole, with its subfolders, from `skills/` in the source into the destination skills folder. Copy the source `LICENSE` into each copied folder. Do not copy `skills/MANIFEST.json`.
 
-**Check:** the six folders exist in the destination.
+**Check:** all listed skill folders exist in the destination.
 
 ## 7. Verify every file
 
@@ -91,6 +91,8 @@ Compute the SHA-256 of each copied file and compare it with `skills/MANIFEST.jso
 Any hashing tool already on the machine will do. Never run code from the downloaded source to do it.
 
 **Stop** on any difference or missing file, and report it. Do not fix files by hand.
+
+**Skills only:** stop after checking each requested agent discovers the listed skills once. Leave connection settings unchanged. For full setup in an unlisted agent, use its own documented connection procedure.
 
 ## 8. Register the official ClickUp MCP
 
@@ -228,25 +230,25 @@ The read-only check needs a reloaded client, so it cannot run in this session. F
 
 ```text
 Use the clickup-setup skill to run its read-only verification for CLIENT, SCOPE scope,
-GitHub backend BACKEND. Do not write to ClickUp or GitHub. Check: the six clickup-* skills
+GitHub backend BACKEND. Do not write to ClickUp or GitHub. Check: the release’s clickup-* skills
 are discovered, each exactly once; the official ClickUp server (https://mcp.clickup.com/mcp)
 is configured once and authorized; a read of Workspace "NAME", List "NAME" and task "ID"
 works; and the repository OWNER/REPO can be read. Give a pass or fail line for each check,
 and what to fix for any failure.
 ```
 
-ClickUp keeps an allowlist of vetted MCP clients. If the authorization is refused, stop and report it; never substitute a token or a bridge.
+If authorization is refused, stop and report it. Never substitute a token or a bridge.
 
 ## 11. Verify read-only, in the new session
 
-After the reload and the authorization, use the `clickup-setup` skill to check, read-only: the six skills are discovered, each exactly once; the ClickUp server is present once and authorized; a read of the intended Workspace, List and task works; the selected GitHub backend can read the intended repository. Ask the user for those names if they were not given. Never write during verification.
+After the reload and the authorization, use the `clickup-setup` skill to check, read-only: all skills in the installed release are discovered, each exactly once; the ClickUp server is present once and authorized; a read of the intended Workspace, List and task works; the selected GitHub backend can read the intended repository. Ask the user for those names if they were not given. Never write during verification.
 
 To check the installed files again later, repeat steps 4 and 7 for the installed version. Never run npx or another installer to check or repair this installation: its `onboard` command would put a second method on the same folders. If the user agrees to run repository code, `python3 scripts/setup.py status --client CLIENT` from that source also reports each skill: `unmanaged-identical` matches the source, and `unmanaged-different` means another version or local edits (step 12 finds which).
 
 ## 12. Update and uninstall
 
-- **Update:** find the installed version by comparing the installed files with each release's manifest, newest first. Replace a folder only if all its files match a released manifest. Then repeat steps 4 to 7 for the new version.
-- **Uninstall:** remove each of the six folders only if its files match a released manifest. Remove the server entry only if this procedure added it (see the install report; if unknown, ask).
+- **Update:** verify all folders against the prior release or trusted original source manifest. Stop on local changes or unknown ownership. Check shared links before moving the verified folders to a dated backup outside skill discovery. Repeat steps 4 to 7, add missing links for authorized agents and verify all of them. Restore the backup if verification fails.
+- **Uninstall:** remove only verified copies owned by this installation. For a shared setup remove just the requested agent's links. Preserve any target still used by another agent. Remove the server entry only if this procedure added it (see the install report; if unknown, ask).
 
 ## 13. Routes with fewer steps
 

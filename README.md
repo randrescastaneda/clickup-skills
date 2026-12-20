@@ -25,7 +25,7 @@ advanced options, not required installation steps.
 
 | Component | Purpose |
 | --- | --- |
-| Six portable skills | Set up and verify the installation, bind a project, route tools, work a task, link GitHub, resume/handoff |
+| Seven portable skills | Set up and verify the installation, bind a project, plan ClickUp usage, route tools, work a task, link GitHub, resume/handoff |
 | Optional `cu-work` CLI | With `--mode local-helper` (legacy alias `--mode cli`): enforce scope, create GitHub-associated subtasks, link issues/PRs, sync discussions, and gate completion |
 | Optional `clickup_work` MCP | With `--mode local-helper`: the same nine local-helper tools; hosted OAuth does not authenticate it |
 | Optional `sync-worker` | Preview or poll comments for explicit linked tasks on one authenticated machine |
@@ -36,6 +36,14 @@ advanced options, not required installation steps.
 
 There is no paid integration dependency. ClickUp/GitHub service permissions,
 rate limits, plan features, and your model provider's charges still apply.
+
+The other skills follow one shared guide, [clickup-usage](skills/clickup-usage/SKILL.md), to use ClickUp calls sparingly: estimates and batches for large updates, safe reuse of recent reads, and a safe stop and resume after ClickUp's daily limit. You can also ask it how often to contact ClickUp for a project; saving a project rule is optional.
+
+### Using the same skills in different agents
+
+Try “Use clickup-usage to recommend when to update ClickUp. Make no calls or changes.” In Codex you can type `$clickup-usage`. In Claude Code with personal skills, type `/clickup-usage`. Both use the same instructions. See [how to share, update and verify the skills](docs/clients.md#one-set-of-skills-across-agents).
+
+For another agent that supports [Agent Skills](https://agentskills.io/specification), copy all skill folders together or run `python3 scripts/install_skills.py --destination "/absolute/path/to/skills"` from a trusted checkout. Use that agent's documented folder. This installs only the files and leaves sign-ins alone.
 
 ## Choose an installation route
 
@@ -51,7 +59,7 @@ The route decides how the files arrive. The [selection](#choose-clickup-and-gith
 
 `CLIENT` is `kilo`, `codex`, `claude`, `copilot` or `vscode` (VS Code Copilot Chat, which also needs `--project-dir /absolute/path/to/project`).
 
-**One installation covers one agent.** Each agent reads its own skills folder and settings file, so install again for every agent you use, changing only `CLIENT`. There is no all-agents option. Your `gh` sign-in is shared by all of them; the ClickUp authorization is approved once inside each agent.
+**Check each agent separately.** The same skills work in all supported agents. They can share the files through folder links or use separate copies. Each agent needs its own authorized ClickUp connection. If two agents already point to the same folders, update those folders once and check both agents.
 
 **Warning: one method per agent.** Do not install the skills for the same agent with two methods (for example the npx installer and the Claude Code plugin, or `gh skill` and the Python installer), or at both user and project scope: every skill then appears twice. If the skills are already installed for that agent, upgrade them with the method that installed them, or remove that copy before installing with another method. Some agents also read other agents' skill folders, so after adding a second agent, check that each skill appears once in both.
 
@@ -67,7 +75,7 @@ and follow it exactly. Do not write anything to ClickUp or GitHub.
 Stop and ask me if anything conflicts with what is already installed.
 ```
 
-The agent follows the [install runbook](INSTALL.md): it fetches a pinned source, copies the six skill folders, checks each file's SHA-256 against `skills/MANIFEST.json`, registers the official ClickUp MCP with the client's own command or an exact settings snippet, and reports. It runs no downloaded script.
+The agent follows the [install runbook](INSTALL.md): it fetches a pinned source, copies the listed skill folders, checks each file's SHA-256 against `skills/MANIFEST.json`, registers the official ClickUp MCP with the client's own command or an exact settings snippet, and reports. It runs no downloaded script.
 
 ### B. GitHub CLI (`gh skill`, preview)
 
@@ -105,7 +113,7 @@ claude plugin marketplace add randrescastaneda/clickup-skills
 claude plugin install clickup-skills@clickup-skills-marketplace
 ```
 
-From a local clone, use a path starting with `./`, for example `claude plugin marketplace add ./clickup-skills`. The plugin supplies the six skills and the official ClickUp MCP (`clickup_official`) only. Plugin skills are namespaced (`clickup-skills:clickup-route`), so do not also install copies in `~/.claude/skills`.
+From a local clone, use a path starting with `./`, for example `claude plugin marketplace add ./clickup-skills`. The plugin supplies the ClickUp skills and the official ClickUp MCP (`clickup_official`) only. Plugin skills are namespaced (`clickup-skills:clickup-route`), so do not also install copies in `~/.claude/skills`.
 
 **Copilot CLI** (from vendor documentation, untested here): `copilot plugin install randrescastaneda/clickup-skills`. GitHub's plugin reference says Copilot CLI reads a root `plugin.json` with an Agent Plugins `$schema`, a root `mcp.json` and a `skills/` folder, which this repository provides.
 
@@ -124,7 +132,7 @@ npx --yes github:randrescastaneda/clickup-skills onboard --client CLIENT
 Reload your coding agent and paste:
 
 ```prompt
-Use the clickup-setup skill to verify the six skills, my official ClickUp
+Use the clickup-setup skill to verify the ClickUp skills, my official ClickUp
 MCP OAuth connection, selected GitHub backend (gh by default), and read-only Workspace/task access.
 Guide me through browser authorization only if needed. Do not change
 anything. Report exactly what is connected and what is missing.
@@ -183,7 +191,7 @@ Use a virtual environment or `pipx` if your system Python is externally managed.
 Keep the `cu-work` executable on the PATH inherited by your coding agent.
 This repository is public. Each teammate still needs access to the working GitHub repository and ClickUp Workspace.
 
-Claude Code's marketplace plugin is [route D](#d-the-clients-own-plugin-manager). It supplies the six
+Claude Code's marketplace plugin is [route D](#d-the-clients-own-plugin-manager). It supplies the ClickUp
 skills and the official ClickUp MCP (`clickup_official`) only; it adds no
 `clickup_work` or GitHub server, and it does not install or authenticate the
 Python/Krodak runtime. Installing it does not grant Workspace/repository access.
@@ -198,7 +206,7 @@ python3 scripts/configure.py --client codex --profile remote-only
 
 Merge the printed TOML into your Codex MCP configuration; the script never edits
 your configuration. Restart/reload the client if needed. The skill installer
-copies the same six skills and their license, and refuses conflicting or locally
+copies the same ClickUp skills and their license, and refuses conflicting or locally
 modified skills. Use `--update` to refresh unmodified managed copies after updating
 this checkout, or opt into `--method link`. Clients supporting portable Agent Plugins can install the root
 `plugin.json`/`mcp.json` package directly.

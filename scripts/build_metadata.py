@@ -8,7 +8,7 @@ import sys
 
 # SOURCE is read; ROOT is written. check.py points ROOT at a temporary folder.
 SOURCE = ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 # Files copied into installed skills so each skill is self-contained.
 BUNDLED = {"skills/clickup-bind-project/assets/project.example.json": "examples/project.json",
            "skills/clickup-setup/references/manual-install.md": "INSTALL.md"}

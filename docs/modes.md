@@ -63,7 +63,7 @@ Sources: [ClickUp GitHub integration](https://help.clickup.com/hc/en-us/articles
 
 Use an existing approved host supporting skill files and direct remote HTTP/OAuth.
 The agent follows the [install runbook](../INSTALL.md) step by step: it copies the
-six `skills/` directories with their references and MIT notice, checks every file
+`skills/` directories with their references and MIT notice, checks every file
 against `skills/MANIFEST.json`, and preserves customized or externally managed
 copies. It registers the official ClickUp MCP with the client's own command or an
 exact settings snippet, and runs no downloaded script. Reuse an approved hosted

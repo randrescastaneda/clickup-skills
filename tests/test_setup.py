@@ -14,6 +14,10 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
+EXPECTED_SKILLS = {
+    "clickup-bind-project", "clickup-github", "clickup-handoff", "clickup-route",
+    "clickup-setup", "clickup-usage", "clickup-work-task",
+}
 spec = importlib.util.spec_from_file_location("setup_installer", ROOT / "scripts/setup.py")
 setup = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(setup)
@@ -127,7 +131,7 @@ class HostedOAuthSetupTests(unittest.TestCase):
                          "https://mcp.clickup.com/mcp")
         self.assertFalse((self.home / "releases").exists())
         self.assertFalse((self.home / "installation.json").exists())
-        self.assertEqual(len(list(self.skills.glob("*/SKILL.md"))), 6)
+        self.assertEqual({p.parent.name for p in self.skills.glob("*/SKILL.md")}, EXPECTED_SKILLS)
         self.assertNotIn("clickup_work", config["mcp"])
         self.assertEqual(len(list(self.settings.parent.glob("*.clickup-skills-backup-*"))), 1)
         self.run_host()
@@ -182,7 +186,7 @@ class HostedOAuthSetupTests(unittest.TestCase):
         actual = self.settings.read_text(encoding="utf-8")
         self.assertEqual(actual, original)
         self.assertEqual(set(json.loads(setup.jsonc_text(actual))["mcp"]), {"clickup_gpid"})
-        self.assertEqual(len(list(self.skills.glob("*/SKILL.md"))), 6)
+        self.assertEqual({p.parent.name for p in self.skills.glob("*/SKILL.md")}, EXPECTED_SKILLS)
 
     def test_invalid_alternate_name_fails_without_any_changes(self):
         endpoint = {"type": "remote", "url": "https://mcp.clickup.com/mcp"}
@@ -393,7 +397,7 @@ class HostedOAuthSetupTests(unittest.TestCase):
                 self.assertEqual(set(config["mcpServers"]), {"clickup_official"})
                 self.assertFalse((root / "managed/installation.json").exists())
                 self.assertFalse((root / "managed/releases").exists())
-                self.assertEqual(len(list(root.glob(".claude/skills/*/SKILL.md"))), 6)
+                self.assertEqual({p.parent.name for p in root.glob(".claude/skills/*/SKILL.md")}, EXPECTED_SKILLS)
                 self.assertIn("STOP", result.stdout)
                 lines = [line for line in result.stdout.splitlines() if line.startswith("RESULT ")]
                 self.assertEqual(len(lines), 1)
@@ -444,7 +448,7 @@ class StatusTests(unittest.TestCase):
         report = json.loads(self.run_script("status", "--client", "claude").stdout)
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(set(report["skills"].values()), {"missing"})
-        self.assertEqual(len(report["skills"]), 6)
+        self.assertEqual(set(report["skills"]), EXPECTED_SKILLS)
         self.assertEqual(report["official_servers"], [])
         self.assertIsNone(report["recorded_selection"])
         self.assertEqual(report["gh"], {"present": False, "authenticated": False})
@@ -518,7 +522,7 @@ class PackagedInstallTests(unittest.TestCase):
         metadata = json.loads((runtime / "runtime.json").read_text())
         self.assertEqual(metadata["cup_version"], "9.0.0-test")
         self.assertIn("// preserve", first)
-        self.assertEqual(len(list(self.project.glob(".kilo/skills/*/SKILL.md"))), 6)
+        self.assertEqual({p.parent.name for p in self.project.glob(".kilo/skills/*/SKILL.md")}, EXPECTED_SKILLS)
         self.assertEqual(len(list(settings.parent.glob("*.clickup-skills-backup-*"))), 1)
         self.run_setup()
         self.assertEqual(settings.read_text(), first)
@@ -607,7 +611,8 @@ class PackagedInstallTests(unittest.TestCase):
         self.assertIn("scripts/run_work.py", names)
         self.assertIn("profiles/default.json", names)
         self.assertIn("third_party/krodak/LICENSE", names)
-        self.assertEqual(len([n for n in names if n.startswith("skills/") and n.endswith("/SKILL.md")]), 6)
+        self.assertEqual({n for n in names if n.startswith("skills/") and n.endswith("/SKILL.md")},
+                         {f"skills/{name}/SKILL.md" for name in EXPECTED_SKILLS})
         self.assertFalse(any("__pycache__" in n or n.startswith(("tests/", ".git/")) or n.endswith(".pyc") for n in names))
         unpacked = self.root / "downloaded"
         with tarfile.open(self.root / packed["filename"]) as archive:

@@ -1,5 +1,13 @@
 # Validation and rollout
 
+## Shared personal skills on macOS — 19 December 2026
+
+Codex CLI 0.177.4 and Claude Code 2.1.347 each listed six personal skills before the update. Their files matched v0.2.0. Claude Code held the copies and Codex used individual folder links. After the update from the working folder, fresh instances of both programs listed the same seven skills exactly once, including `clickup-usage`. The names and descriptions matched the source. Both paths passed file, license and relative link checks.
+
+This verifies local skill discovery. The check used the Codex skill list and Claude Code's startup command list without sending a model prompt. It made no ClickUp calls and did not test separate sign-ins. An earlier read from the connected coding session confirmed task access there only.
+
+The installer tests also compared a copy in an unnamed agent's folder with the Codex and Claude Code copies. This verifies the files another agent receives. Each new agent still needs a check that it loads them and can use its selected connections.
+
 ## First agent run of the install runbook — 26 November 2026
 
 A Claude Code agent (VS Code extension 2.1.332, macOS) followed `INSTALL.md` from `main` at

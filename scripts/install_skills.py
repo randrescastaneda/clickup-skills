@@ -68,18 +68,22 @@ def install(destination, method="copy", update=False, dry_run=False):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--client", choices=list(SKILL_PATHS), required=True)
+    p.add_argument("--client", choices=list(SKILL_PATHS), help="Use a known agent's skills folder")
     p.add_argument("--scope", choices=["user", "project"], default="user")
     p.add_argument("--project-dir", type=Path)
-    p.add_argument("--destination", type=Path, help="Explicit skill directory for isolated testing")
+    p.add_argument("--destination", type=Path, help="Explicit skills folder for any compatible agent, overriding the client path")
     p.add_argument("--method", choices=["copy", "link"], default="copy", help="Copy works without Windows symlink privileges")
     p.add_argument("--update", action="store_true", help="Update managed copies only when their content is unmodified")
     a = p.parse_args()
+    if not a.client and not a.destination:
+        p.error("Choose --client or provide the agent's skills folder with --destination")
+    if a.destination and (a.project_dir or a.scope == "project"):
+        p.error("--destination already selects the exact folder. Omit --scope project and --project-dir.")
     if a.scope == "project" and a.project_dir is None:
         p.error("--scope project requires --project-dir")
     if a.scope == "user" and a.project_dir is not None:
         p.error("--project-dir requires --scope project")
-    dest = a.destination or skill_directory(a.client, project_dir=a.project_dir if a.scope == "project" else None)
+    dest = a.destination.expanduser() if a.destination else skill_directory(a.client, project_dir=a.project_dir)
     try:
         install(dest, a.method, a.update)
     except ValueError as exc:

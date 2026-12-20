@@ -1,6 +1,6 @@
 ---
 name: clickup-setup
-description: Install, verify, update or repair ClickUp Skills for Kilo Code, Codex, Claude Code, Copilot CLI or VS Code Copilot Chat, with or without Node. Choose hosted ClickUp with GitHub through gh or a hosted connection, strict remote-only, or the optional local helper. Use for onboarding, safe MCP configuration and diagnosing setup.
+description: Install, verify, update or repair the same ClickUp skills across Codex, Claude Code and other compatible agents. Use for skills-only copies, shared folders, onboarding and connection setup.
 license: MIT
 compatibility: Any agent that loads Agent Skills. Scripted routes need Python 3.11+ or gh 2.90+; Node 22+ only for npx and local-helper mode. Configures the official ClickUp MCP; GitHub through gh or an approved hosted connection.
 ---
@@ -13,16 +13,24 @@ Select the ClickUp mode and the GitHub backend independently. Preserve existing 
 
 | Request | What to do | Writes |
 | --- | --- | --- |
-| Verify only | Run the checklist in section 4 | Nothing anywhere |
+| Skills only | Follow the skills-only instructions below for each requested agent | Only the requested skill folders or links |
+| Verify only | Check skill discovery. For connection checks use section 4 | Nothing anywhere |
 | Install | Confirm the client and the scope (user, or project with an absolute path); check for an existing installation (below); choose a route from section 3; then section 4 | Skills folder and one settings file |
-| Update | Rerun the same route with the same flags; then section 4 | Only unmodified managed copies |
+| Update | Use the original installation method and verify the result | Only verified, unmodified copies |
 | Repair | Diagnose with section 4, then the smallest fix the user approves | Local files only |
 
 Verify and repair never write to ClickUp or GitHub. Confirm the actual coding agent before installing: choose the agent, not the editor it runs in.
 
-An installation covers one agent. Each agent has its own skills folder and settings file, so a second agent needs its own installation; there is no all-agents option. The `gh` sign-in is shared; the ClickUp authorization is approved once in each agent.
+Check each requested agent separately. They can share one set of skill folders. For example, Codex can link from `~/.agents/skills/` to individual skills in `~/.claude/skills/`. Resolve existing links before updating. Verify the owning copy against its original source, update it once and preserve the links. Check for missing links when the package gains a skill. Never replace a link with a second copy or change another agent's installation without authorization.
 
-Before installing by any route, check whether the skills are already installed for that agent: `python3 scripts/setup.py status --client CLIENT` when Python is available, otherwise step 3 of [`references/manual-install.md`](references/manual-install.md). If they are, stop and ask the user to choose: leave the installation as it is, remove it, or upgrade it. Upgrade with the method that installed it, or remove that copy first and then install with another method. Never leave two copies for one agent.
+Check existing installs before copying. Use `python3 scripts/setup.py status --client CLIENT` for a supported client with Python and the source, otherwise step 3 of [the manual guide](references/manual-install.md). If the user has not chosen whether to keep, remove or upgrade existing skills, ask before making changes. Use the original method to upgrade. Never leave two copies for one agent.
+
+### Skills only or an unlisted agent
+
+- Use the agent's documented skills folder. Install every sibling folder listed in the package manifest, with references, assets and license. The shared instructions live in `SKILL.md`. Files under `agents/` are optional interface hints.
+- For a fresh copy, use steps 3–7 of the [manual guide](references/manual-install.md) with the confirmed folder. With Python and a trusted checkout, `python3 scripts/install_skills.py --destination "/absolute/path/to/skills"` also works without a client name. Use `--update` for unchanged copies managed by that script.
+- Check that each requested agent lists every skill once and can open the usage and handoff instructions. For skills-only requests stop here, leaving sign-ins and settings alone. If the agent cannot read sibling files directly, open the named sibling skill through its skill loader. Report any missing required guidance before relying on it.
+- For full setup, check each agent's own approved ClickUp and GitHub connections. Use only settings documented for that agent. An unlisted agent has no automatic connection setup here.
 
 ## 2. Which backends?
 
@@ -65,10 +73,10 @@ With Python and the plugin source, `python3 scripts/setup.py status --client CLI
 Route A deletes its source after installing, so no installer stays on the machine. That is expected, not a missing file. To check a route A copy, get the source again and compare hashes (steps 4 and 7 of [`references/manual-install.md`](references/manual-install.md)), or run `status` from it. Never run npx or another installer to check or repair a route A copy: `onboard` would put a second method on the same folders.
 
 1. Reload the client. On Kilo VS Code, use **Developer: Reload Window** and a fresh task, then compare the skill loader's bodies with the installed files: the observed 7.8.18 backend cached old bodies despite a new task. Do not delete caches or copies speculatively.
-2. Discover the six skills and the real MCP tool schemas.
+2. Discover the skills listed for the installed release and the real MCP tool schemas.
 3. Check that the official ClickUp server is configured exactly once. Reuse an existing alias with the same URL; refuse duplicates.
 4. Authorize OAuth in the client (section 5).
-5. Make an authenticated read of the intended Workspace, List and root task ancestry. A connected or configured server alone proves nothing.
+5. Follow [clickup-usage](../clickup-usage/SKILL.md) for warnings. If the user has reached a limit, defer the affected checks and report them as pending. Otherwise make an authenticated read of the intended Workspace, List and root task ancestry. A connected or configured server alone proves nothing.
 6. Verify the selected GitHub backend with a read of the exact repository: `gh` or the approved hosted connection.
 
 A successful terminal install proves only software and configuration, not hosted OAuth or task permission. Never write a task during verification.
@@ -85,7 +93,7 @@ A successful terminal install proves only software and configuration, not hosted
 
 If a client's browser flow is unsupported or fails, stop and report it. Never improvise static credentials.
 
-ClickUp keeps an allowlist of vetted MCP clients, so a refused authorization can mean the client is not on it. Report that; do not work around it.
+Respect client and organization restrictions. Report a refused sign-in and stop.
 
 ## 6. Hosted GitHub and remote-only
 

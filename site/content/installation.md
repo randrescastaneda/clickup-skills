@@ -6,7 +6,7 @@ section: Start here
 <div class="install-hero">
 <div>
 <h1 id="install-then-verify-in-your-agent">Install with your own agent</h1>
-<p>Give your coding agent the setup prompt. It installs the six skills and configures ClickUp. You approve browser sign-in when prompted.</p>
+<p>Give your coding agent the setup prompt. It installs the ClickUp skills and configures ClickUp. You approve browser sign-in when prompted.</p>
 <a class="install-cta" href="#a-agent-run-manual-install">Get the setup prompt</a>
 </div>
 <ol class="install-steps" aria-label="Recommended setup steps">
@@ -27,7 +27,7 @@ section: Start here
 </nav>
 
 <div class="install-note" markdown="1">
-**One method per agent.** Each teammate installs for each agent they use and approves their own ClickUp sign-in. If an agent already has the skills, use the same method to update them or remove the old copy before switching.
+**Check each agent separately.** Codex and Claude Code can share [one set of skill files](clients.html#one-set-of-skills-across-agents). Update shared files once, check each agent for duplicates and verify each connection separately. Other compatible agents can use the same files.
 </div>
 
 ## A. Use your own agent {: #a-agent-run-manual-install }
@@ -58,7 +58,7 @@ Stop and ask me if anything conflicts with what is already installed.
 
 </div>
 
-The agent follows the [install runbook](install-runbook.html), verifies all six skill folders against the SHA-256 manifest and registers the official ClickUp MCP. This method needs no Node.js or Python. [Check your agent’s requirements](clients.html) · [Verify after setup](#reload-your-agent-and-verify-oauth)
+The agent follows the [install runbook](install-runbook.html), verifies all listed skill folders against the SHA-256 manifest and registers the official ClickUp MCP. This method needs no Node.js or Python. [Check your agent’s requirements](clients.html) · [Verify after setup](#reload-your-agent-and-verify-oauth)
 
 ## B–E. Other installation methods
 
@@ -107,7 +107,7 @@ claude plugin marketplace add randrescastaneda/clickup-skills
 claude plugin install clickup-skills@clickup-skills-marketplace
 ```
 
-From a local clone, use a path starting with `./`, for example `claude plugin marketplace add ./clickup-skills`. The plugin supplies the six skills and the official ClickUp MCP (`clickup_official`) only. Plugin skills are namespaced (`clickup-skills:clickup-route`), so do not also install copies in `~/.claude/skills`.
+From a local clone, use a path starting with `./`, for example `claude plugin marketplace add ./clickup-skills`. The plugin supplies the ClickUp skills and the official ClickUp MCP (`clickup_official`) only. Plugin skills are namespaced (`clickup-skills:clickup-route`), so do not also install copies in `~/.claude/skills`.
 
 **Copilot CLI** (from vendor documentation, untested here): `copilot plugin install randrescastaneda/clickup-skills`. GitHub's plugin reference says Copilot CLI reads a root `plugin.json` with an Agent Plugins `$schema`, a root `mcp.json` and a `skills/` folder, which this repository provides.
 
@@ -146,7 +146,7 @@ For every row, the full command begins with `npx --yes github:randrescastaneda/c
 
 [Detailed instructions for each agent](clients.html), including which settings file changes, OAuth steps and verification commands.
 
-**What it does:** Installs six agent skills, adds ClickUp's official remote MCP endpoint (`https://mcp.clickup.com/mcp`) to your agent configuration and verifies/reuses `gh` browser sign-in by default. No hosted GitHub MCP or manually created per-repository token is needed for that backend. Use `--mode hosted --github hosted` to select an existing hosted connection; strict `--mode remote-only` never invokes `gh`. Settings and existing server entries are preserved. Conflicting or locally edited skill copies are not overwritten.
+**What it does:** Installs the ClickUp skills, adds ClickUp's official remote MCP endpoint (`https://mcp.clickup.com/mcp`) to your agent configuration and verifies/reuses `gh` browser sign-in by default. No hosted GitHub MCP or manually created per-repository token is needed for that backend. Use `--mode hosted --github hosted` to select an existing hosted connection; strict `--mode remote-only` never invokes `gh`. Settings and existing server entries are preserved. Conflicting or locally edited skill copies are not overwritten.
 
 **ClickUp OAuth happens inside your coding agent.** The optional local helper provides a separate token-backed workflow and durable journal.
 
@@ -160,7 +160,7 @@ For Option A, follow your agent’s runbook handoff. For any method, reload the 
 
 ```prompt
 Use the clickup-setup skill to verify my OAuth-based ClickUp Skills installation.
-Discover the six skills and the official ClickUp MCP tools. Verify GitHub
+Discover the ClickUp skills and the official ClickUp MCP tools. Verify GitHub
 access via the selected GitHub backend (gh by default); stop if unavailable.
 Guide me through the official ClickUp MCP's browser OAuth flow only if needed.
 Verify read-only access to my intended Workspace, List and task, plus my GitHub
@@ -195,7 +195,7 @@ Use `onboard --mode hosted --github cli` explicitly for this combination. `--mod
 
 The default GitHub backend needs an already allowed GitHub CLI. See [modes and host constraints](modes.html).
 
-ClickUp says it keeps an allowlist of vetted MCP clients for the official server ([ClickUp MCP server](https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server), [ClickUp setup guide, 8 September 2026](https://clickup.com/blog/how-to-use-clickup-mcp-server/)); Kilo, Codex and Copilot CLI are not named on it. If the browser authorization is refused for your client, stop and report it; do not switch to a bridge or a token.
+Check [ClickUp’s current connection requirements](https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server) for each agent. If sign-in is refused, stop and report the problem. Preserve the selected connection.
 
 </details>
 
@@ -207,7 +207,7 @@ ClickUp says it keeps an allowlist of vetted MCP clients for the official server
 | Default hosted ClickUp + GitHub CLI | Local-helper mode |
 | --- | --- |
 | **No ClickUp API token.** Official ClickUp MCP authorizes in the agent's browser flow | Requires the ClickUp CLI's personal API token, unless it is already configured |
-| Six skills + hosted ClickUp MCP + reusable `gh` sign-in | Six skills + private Python workflow + Krodak CLI + local `clickup_work` MCP |
+| {{skill_count}} skills + hosted ClickUp MCP + reusable `gh` sign-in | {{skill_count}} skills + private Python workflow + Krodak CLI + local `clickup_work` MCP |
 | Agents execute operations directly, following a [guarded host issue-first protocol](clickup-github.html) | Local helper enforces project scope and records durable operation receipts when a valid binding is configured |
 | Markers and read-backs reduce duplicates; no local helper journal or cross-machine exactly-once guarantee | Helper journals and OS locks cover local writes, not other machines or direct host calls |
 

@@ -1,6 +1,6 @@
 {
   "package": "clickup-skills",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "note": "Each installed skill folder also receives LICENSE; installers may add their own receipt files.",
   "license": {
     "file": "LICENSE",
@@ -8,31 +8,35 @@
   },
   "skills": {
     "clickup-bind-project": {
-      "SKILL.md": "d78be26b7ae6befda0aeac2294b05aaefcb82622facaa9d368bf04cf70480a8f",
+      "SKILL.md": "062eb77cae2faade03af87fda4c7b7d7ecfefa74fe893b6263c25759b422d73b",
       "agents/openai.yaml": "b830e04da2bb96b0542901951ce1b6d7d3dbfdb29b3575d566798b45ed357a4d",
       "assets/project.example.json": "a7965911e51d6ecaa65db3781313e6e5d7d2d6a3ac464f6becb11ae757d12360"
     },
     "clickup-github": {
-      "SKILL.md": "c697b4aaf21f0e35ec4c6fe87ddee0dded150c02c40e9aabf5b4c31719ca00fd",
+      "SKILL.md": "b7e1598548e86e959400e9d03699305ee65258d32752d5f86b7d32387ea54be7",
       "agents/openai.yaml": "11ab9a5651558c6d832edb3b493fd3d7000a05768230aa1ee13bfdc102e3d12f",
-      "references/official-mcp-issue-first.md": "69a51d71789bedcd99a15d4a48f612082b96390af932b1aec33fc0b968c34a22",
+      "references/official-mcp-issue-first.md": "629b64dbfb8fda3a55018fd3c4f09dc56ba2b737c93eb39cd152dbf7bb8b81a6",
       "references/synchronization.md": "3aedfb376716688003f1d4bd36b3df92cf0a4d256060efd6b73fd3484bd74668"
     },
     "clickup-handoff": {
-      "SKILL.md": "73dc2715547fa027b72a7130528ec8c7dc3c516686b44d0374c9dc59a2f878e1",
+      "SKILL.md": "4d2f07626c97f1f6f91b7918a79c405690e3bde0e582f2c38a12fdfc2d777ce5",
       "agents/openai.yaml": "2f63f9af37ddb7aae8791ca625da578533979bb76ea67ac92f89cb5aed1b4396"
     },
     "clickup-route": {
-      "SKILL.md": "866d1c48c8c1dbf8ddd420ace4af3a4e04b5dfb7fd3ccb03f233163e43275592",
+      "SKILL.md": "d79282cc594bd62bc6b034864b002e185ffc58033ba1b4da920e67c49eaed245",
       "agents/openai.yaml": "16f832176391bbeeefeec8888791062e689605eda0262a42a5908930fdc4e3dd"
     },
     "clickup-setup": {
-      "SKILL.md": "3ae9f3b5b36ade9e49f1bc7abd87867ef3b6dbed28e1ec7a72ba6ed85eebc0b1",
+      "SKILL.md": "25aab835837030f6ea49520bbb00cc8e51d30a8167ee6f87630dd28bff9dc359",
       "agents/openai.yaml": "71a0fd085c9b4a0c95a9de043a037847f5a355b7dca1ceed2a2d7cdc73adda70",
-      "references/manual-install.md": "43b9696610f069613fd6c7a84316ab21a102e437941053047d7577bd274151c3"
+      "references/manual-install.md": "f16cf283c108d5e6ea2d49178669c2df05df56b0f24a3b231631c229711b750a"
+    },
+    "clickup-usage": {
+      "SKILL.md": "dc9bebf610bbdd26983ff8e7af7da4f709e374b5ba2d7a0fc921a69db06ce5ba",
+      "agents/openai.yaml": "ecac2658595d9a76335c8b871ddb4ccb8c473068d9f109adb60969696869c1dc"
     },
     "clickup-work-task": {
-      "SKILL.md": "bcc6fb2320a4f15ce8ab690bc0b9fe3cbe69a4c4ebc96564b4f6aa9d8cc03e41",
+      "SKILL.md": "8a34eae5e780f62576a68ea1e7f4768611c0a6eaef2188bcffe2bf12907433a6",
       "agents/openai.yaml": "998fc9e57e5a93f9fee94007e4a9e708d369b270f22d35bbf2e882643aa474bc"
     }
   }

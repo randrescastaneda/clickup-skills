@@ -134,7 +134,11 @@ machines, or simultaneous writers is justified.
 If any remote write times out, returns an ambiguous result, or hits a rate
 limit, **STOP**. Missing evidence is not proof of non-execution. Do not blindly
 retry or change backend; escalate with source URLs, last known operation
-state, and a request for human reconciliation when needed.
+state, and a request for human reconciliation when needed. For limits, follow
+the sibling skill `clickup-usage`: after a daily refusal make no new ClickUp
+call until the reported retry time, keep verified, pending and uncertain work
+separate, and on resumption settle each uncertain write by reading before
+anything else.
 
 ## 5. Comment and completion safety
 

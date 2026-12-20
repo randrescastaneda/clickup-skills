@@ -12,13 +12,14 @@ compatibility: Requires the official ClickUp MCP authorized in the agent, or the
 
 The user selects the ClickUp mode and the GitHub backend at setup, independently of each other. Do not infer the selection from the tools that happen to be listed.
 
-1. If the user, the project instructions or the setup report state the selection, use it. With a shell and the plugin source, `python3 scripts/setup.py status --client CLIENT` prints the recorded selection and changes nothing.
+1. If the user, the project instructions or the setup report state the selection, use it. For a supported client with a shell and the plugin source, `python3 scripts/setup.py status --client CLIENT` prints the recorded selection and changes nothing.
 2. If nothing states it, assume the default, **hosted** ClickUp (official OAuth MCP, `https://mcp.clickup.com/mcp`) with **`gh`** for GitHub, and confirm it with the user before the first write.
 3. The **hosted** GitHub backend (an approved hosted GitHub connection instead of `gh`) applies only when the user selected it.
 4. **remote-only** permits hosted connections only: never `gh`, never a local ClickUp tool.
 5. **local-helper** applies only when the user selected it and `get_bound_task` succeeds for a bound root task. A `clickup_work` server that merely starts is not enough. The local-helper steps in this skill apply only in this mode.
 
 A selected backend that is missing, banned or unauthenticated means STOP and report; never switch backends on your own. One `gh` sign-in serves all authorized repositories: verify each project's exact repository and create no per-repository token. Never use `cup`, `cu-work` or a bridge for hosted ClickUp. Before any hosted write, follow the guarded protocol in the sibling skill `clickup-github`, file `references/official-mcp-issue-first.md`. Those are agent checks, outside helper receipts, locks and completion gates.
+Open linked skills by name if the agent cannot follow relative links. For every official ClickUp MCP call, follow [clickup-usage](../clickup-usage/SKILL.md). Ordinary requests need nothing extra. Estimate and batch large operations, reuse reads only as it allows, and stop new ClickUp calls after a daily refusal.
 <!-- selection-check:end -->
 
 Write multi-line text to a temporary file outside the repository (`$TMPDIR` on macOS and Linux, `%TEMP%` on Windows); `TEMP_DIR` in the examples stands for that folder.
@@ -31,7 +32,7 @@ Write multi-line text to a temporary file outside the repository (`$TMPDIR` on m
 4. Before any write, load the guarded procedure in the sibling skill `clickup-github`, file [`references/official-mcp-issue-first.md`](../clickup-github/references/official-mcp-issue-first.md).
 5. Obtain the exact approved Workspace, List, root and repository scope, and a bounded write budget.
 6. Follow its state machine: READ → REUSE/CREATE → READ-BACK → BACKLINK → READ-BACK.
-7. Use a distinct `[host-op:KEY]` marker, never a fabricated helper `[cu-work:...]` receipt. Include the stable visible marker in descriptions and comments.
+7. Use a distinct `[host-op:KEY]` marker, never a fabricated helper `[cu-work:...]` receipt. Include the stable visible marker in descriptions and comments. Give each progress update on the same task its own key, for example `[host-op:86native:draft:v1]` and `[host-op:86native:review:v1]`. Reuse a key only for the same update.
 8. Before creating anything, inspect **all** children and comments. Record and preserve the returned IDs.
 9. Check literal markers in `text_content`.
 10. For GitHub, use the selected backend: `gh`, or the approved hosted tools. Reconcile discussion with those tools and the synchronization reference in `clickup-github`; do not call the helper for host operations.
@@ -67,10 +68,11 @@ Helpers serialize local writes and record pending and done receipts in Git workt
 - Create subtasks only for independently trackable work under the active task. Reuse existing children.
 - Resolve a GitHub repo, issue or PR **before** creating every child, following `clickup-github`.
 - Put the target URL in the child's initial description, and verify the backlinks afterwards.
-- Use native IDs and an explicit task for parallel work.
+- Use native IDs and an explicit task for parallel work. By default one coordinator makes the ClickUp calls and gives helpers only what they need (`clickup-usage`).
+- Before work that touches more than a handful of tasks, estimate and batch the calls with `clickup-usage`. Combine compatible field changes and related progress notes.
 - Do not create a second parent or project because a search was incomplete.
 - Run the implementation and meaningful checks.
-- Post progress at milestones, blockers and handoff, with the task and GitHub URLs.
+- At milestones, blockers and handoff, [compare the task with project evidence](../clickup-usage/SKILL.md#keep-the-task-and-project-aligned). Post authorized new progress with the task and GitHub URLs, verify delivery and carry forward any gaps.
 - Keep comments scoped to the task and repository, skip generated mirrors, and preserve source links.
 - Do not overwrite a task description to add notes.
 - Link the PR with `clickup-github`. Moving to review is distinct from completion.
